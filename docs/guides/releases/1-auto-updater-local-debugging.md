@@ -79,9 +79,7 @@ CLAWDAO_AWS_SECRET_ACCESS_KEY=minioadmin
 # Override Tauri updater endpoint to point at MinIO (v1.0.30+).
 # Comma-separated list of mirror base URLs. Tauri 2 tries them in
 # order, falls back on HTTP error / timeout. Default (unset) is
-# [https://s3.limschain.com/clawdao, https://s3.ddn.net/ddn-hub/clawdao,
-#  https://clawdao.github.io/clawdao-releases]
-# （主 → 第一备选 → 末位兜底；s3.ddn.net 是 path-style，地址里带桶名）
+# [https://s3.limschain.com/clawdao, https://clawdao.github.io/clawdao-releases].
 # A 1-element list disables the fallback — useful for local dev.
 CLAWDAO_UPDATE_MIRRORS=http://127.0.0.1:9100/ddn-hub/clawdao
 EOF

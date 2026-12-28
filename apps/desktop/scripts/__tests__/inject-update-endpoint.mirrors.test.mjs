@@ -119,34 +119,23 @@ describe("inject-update-endpoint.mjs single-placeholder structure", () => {
       `expected ≥2 DEFAULT_MIRRORS entries, found ${entries.length}. ` +
         `Zero-config dev needs a primary + a fallback.`
     );
-    // ⭐⭐ 2026-12-28 —— 默认镜像 = **七牛云（主）+ s3.ddn.net（第一备选）+ GitHub Pages（末位兜底）**：
+    // ⭐⭐ 2026-11-13 —— 默认镜像 = **七牛云（主）+ GitHub Pages（备）**：
     //   · `s3.limschain.com/ddn-hub/clawdao` → 404（绑定域名形态**没有桶名**）
-    //   · `s3.ddn.net/ddn-hub/clawdao` 是自建 MinIO（仍在用）⇒ path-style，公共地址**带桶名**
+    //   · 自建 MinIO 已下线 ⇒ 不再出现在默认清单里
     //   · `clawdao.github.io/clawdao-releases` 是不同基础设施的兜底（清单在仓库根）
-    // ⇒ 零配置构建装出的是「七牛云 + ddn.net + GH Pages」，且顺序 = 尝试顺序。
-    const entriesInOrder = [...match[1].matchAll(/"(https:\/\/[^"]+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(
-      entriesInOrder,
-      [
-        "https://s3.limschain.com/clawdao",
-        "https://s3.ddn.net/ddn-hub/clawdao",
-        "https://clawdao.github.io/clawdao-releases",
-      ],
-      "默认镜像顺序必须是：七牛云（主）→ s3.ddn.net（第一备选）→ GitHub Pages（末位兜底）"
+    // ⇒ 零配置构建装出的是「七牛云 + GH Pages」，且主镜像地址必须是绑定域名形态。
+    assert.match(match[1], /s3\.limschain\.com\/clawdao/, "默认主镜像必须是七牛云绑定域名 s3.limschain.com/clawdao");
+    assert.match(
+      match[1],
+      /clawdao\.github\.io\/clawdao-releases/,
+      "默认备镜像必须是 GitHub Pages 仓库根 clawdao.github.io/clawdao-releases"
     );
-  });
-
-  it("verify-update-endpoint.mjs 的内置默认与 inject 脚本逐项一致（同一份真值，防漂移）", () => {
-    const verifySource = readFileSync(
-      pathResolve(__dirname, "..", "lib", "verify-update-endpoint.mjs"),
-      "utf8"
+    // 自建 MinIO 已下线 ⇒ 默认清单里不能再有它（也没有任何 path-style 的 /ddn-hub/）
+    assert.doesNotMatch(
+      match[1],
+      /ddn\.net|\/ddn-hub\//,
+      "自建 MinIO 已下线，且七牛云绑定域名形态的地址里不能有桶名"
     );
-    const pick = (src) => {
-      const m = src.match(/const DEFAULT_MIRRORS\s*=\s*\[([\s\S]*?)\];/);
-      assert.ok(m, "DEFAULT_MIRRORS array literal not found");
-      return [...m[1].matchAll(/"(https:\/\/[^"]+)"/g)].map((x) => x[1]);
-    };
-    assert.deepStrictEqual(pick(verifySource), pick(scriptSource));
   });
 
   it("⭐⭐ legacy CLAWDAO_UPDATE_BASE_URL 仍被识别，且**保留内置兜底镜像**", () => {

@@ -8,10 +8,8 @@
  *     ⇒ 公共地址里**没有桶名** ⇒ `https://s3.limschain.com/clawdao/...`
  *     ⇒ `https://s3.limschain.com/ddn-hub/...` **永远 404**（实测）
  *     ⇒ **上传**仍走七牛原生 S3 端点（path-style `/ddn-hub/<key>`）
- *   · GitHub Pages（**末位兜底**）：清单在 `clawdao/clawdao-releases` 仓库根，
+ *   · GitHub Pages（**备**）：清单在 `clawdao/clawdao-releases` 仓库根，
  *     不走 S3（由 publish-clawdao-releases.mjs git push）
- *   · s3.ddn.net（**第一备选**，自建 MinIO，仍在用）：path-style，公共地址带桶名
- *     `https://s3.ddn.net/ddn-hub/clawdao/...`
  *
  * 所以本工具同时打印两组信息：
  *   ① **客户端拉清单**的地址（= `plugins.updater.endpoints[]`，编译进二进制）
@@ -34,12 +32,10 @@ import { resolveS3MirrorConfigs } from "./s3-client.mjs";
 
 /**
  * 内置默认端点（与 inject-update-endpoint.mjs 的 DEFAULT_MIRRORS 保持一致，顺序也一致）。
- * ⚠️ 七牛云绑定域名的地址**没有桶名**；s3.ddn.net 是 path-style（**带桶名**）；
- * GH Pages 的清单在**仓库根**。
+ * ⚠️ 七牛云绑定域名的地址**没有桶名**；GH Pages 的清单在**仓库根**。
  */
 const DEFAULT_MIRRORS = [
   "https://s3.limschain.com/clawdao",
-  "https://s3.ddn.net/ddn-hub/clawdao",
   "https://clawdao.github.io/clawdao-releases",
 ];
 
