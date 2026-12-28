@@ -111,8 +111,11 @@ pub fn migrate_before_launch(
             APP_DATA_MIGRATION_MARKER,
             now_rfc3339,
         );
+        // ⭐ 目录搬完后（含「早期构建已搬过」的机器）：把配置里写死的旧绝对路径、
+        //   悬空符号链接、venv 脚本首行改到新目录。按内容判定、幂等。
+        let rewrite = rewrite_legacy_app_data_paths(&legacy_dir, &target_dir);
         report.app_data = Some(status);
-        report.app_data_detail = detail;
+        report.app_data_detail = format!("{detail}；{rewrite}");
     }
 
     // ② 同辈目录（WebKit / Preferences / HTTPStorages / Caches / Windows WebView2）
@@ -411,6 +414,219 @@ fn migrate_sibling(legacy: &Path, target: &Path, label: &str) -> String {
     }
 }
 
+// ─── 搬目录后：配置里写死的绝对路径 ───────────────────────────────────
+//
+// 目录搬家只改了「文件在哪」，改不了「文件里写着它在哪」（真机 2026-12-28）：
+//   ① Tauri Store（`store.bin`）里本地模型的 `localPath` / `easyServer.entry*`；
+//   ② 运行时 venv 里指向旧目录的符号链接；
+//   ③ venv `bin/` 下脚本首行的 `#!<旧目录>/…/python`。
+// 规则与 sidecar `rewriteLegacyAppDataPaths()` 一致：只改**以旧目录开头**的路径值。
+
+/// 单个文件读进内存改写的上限（模型权重等大文件里没有要改的路径配置）。
+const LEGACY_PATH_REWRITE_MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+fn with_trailing_slash(dir: &Path) -> String {
+    let s = dir.to_string_lossy();
+    if s.ends_with('/') {
+        s.into_owned()
+    } else {
+        format!("{s}/")
+    }
+}
+
+/// 把「旧目录下的路径」换成新目录下的同一路径；不是就不动。
+fn remap_legacy_path(legacy_prefix: &str, target_prefix: &str, p: &str) -> Option<String> {
+    p.starts_with(legacy_prefix)
+        .then(|| format!("{}{}", target_prefix, &p[legacy_prefix.len()..]))
+}
+
+/// 返回给启动日志看的一行摘要。
+fn rewrite_legacy_app_data_paths(legacy_dir: &Path, target_dir: &Path) -> String {
+    match try_rewrite_legacy_app_data_paths(legacy_dir, target_dir) {
+        Ok((0, 0, 0)) => "配置里没有指向旧数据目录的路径".to_string(),
+        Ok((stores, links, scripts)) => format!(
+            "已把指向旧数据目录的路径改到新目录（Store 文件 {stores}、符号链接 {links}、脚本 {scripts}）"
+        ),
+        Err(e) => format!("旧路径改写未完成（不影响启动）：{e}"),
+    }
+}
+
+fn try_rewrite_legacy_app_data_paths(
+    legacy_dir: &Path,
+    target_dir: &Path,
+) -> io::Result<(usize, usize, usize)> {
+    if legacy_dir == target_dir || !target_dir.is_dir() {
+        return Ok((0, 0, 0));
+    }
+    let legacy_prefix = with_trailing_slash(legacy_dir);
+    let target_prefix = with_trailing_slash(target_dir);
+    let remap = |p: &str| remap_legacy_path(&legacy_prefix, &target_prefix, p);
+
+    // ① 顶层 Tauri Store（JSON）：只改「本身就是一个旧目录下路径」的字符串值。
+    let mut stores = 0usize;
+    for entry in fs::read_dir(target_dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.ends_with(".bin") {
+            continue;
+        }
+        let path = entry.path();
+        let meta = fs::symlink_metadata(&path)?;
+        if !meta.file_type().is_file() || meta.len() > LEGACY_PATH_REWRITE_MAX_FILE_BYTES {
+            continue;
+        }
+        let Ok(before) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if !before.contains(&legacy_prefix) {
+            continue;
+        }
+        let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&before) else {
+            continue;
+        };
+        if rewrite_json_paths(&mut json, &remap) {
+            fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&json)?))?;
+            stores += 1;
+        }
+    }
+
+    // ② ③ 运行时目录树：符号链接 + 脚本首行（不跟随链接、不进 node_modules）。
+    let mut counters = (stores, 0usize, 0usize);
+    walk_runtime_dir(
+        &target_dir.join("runtimes"),
+        0,
+        &legacy_prefix,
+        &remap,
+        &mut counters,
+    )?;
+    Ok(counters)
+}
+
+/// 就地改写 JSON 里所有「旧目录下的路径」字符串值；返回是否有改动。
+fn rewrite_json_paths<F: Fn(&str) -> Option<String>>(
+    value: &mut serde_json::Value,
+    remap: &F,
+) -> bool {
+    match value {
+        serde_json::Value::String(s) => match remap(s) {
+            Some(next) => {
+                *s = next;
+                true
+            }
+            None => false,
+        },
+        serde_json::Value::Array(items) => items.iter_mut().any(|v| rewrite_json_paths(v, remap)),
+        serde_json::Value::Object(map) => map.values_mut().any(|v| rewrite_json_paths(v, remap)),
+        _ => false,
+    }
+}
+
+fn walk_runtime_dir<F: Fn(&str) -> Option<String>>(
+    dir: &Path,
+    depth: usize,
+    legacy_prefix: &str,
+    remap: &F,
+    counters: &mut (usize, usize, usize),
+) -> io::Result<()> {
+    if depth > 12 {
+        return Ok(());
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        // 没装过本地运行时 ⇒ 没有这个目录，正常。
+        Err(_) => return Ok(()),
+    };
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) => continue,
+        };
+        let name = entry.file_name();
+        if name == "node_modules" || name == ".git" {
+            continue;
+        }
+        let path = entry.path();
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(_) => continue,
+        };
+        if meta.file_type().is_symlink() {
+            let Ok(target) = fs::read_link(&path) else {
+                continue;
+            };
+            let Some(remapped) = remap(&target.to_string_lossy()) else {
+                continue;
+            };
+            // 改不了就保持原样（下面各步同理：单个条目失败不拖累整轮）。
+            if std::fs::remove_file(&path).is_ok() {
+                #[cfg(unix)]
+                if std::os::unix::fs::symlink(&remapped, &path).is_ok() {
+                    counters.1 += 1;
+                }
+                #[cfg(not(unix))]
+                let _ = remapped;
+            }
+        } else if meta.file_type().is_dir() {
+            walk_runtime_dir(&path, depth + 1, legacy_prefix, remap, counters)?;
+        } else if meta.file_type().is_file() && meta.len() <= 1024 * 1024 {
+            let Ok(before) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let Some(after) = rewrite_script(&before, legacy_prefix, remap) else {
+                continue;
+            };
+            if fs::write(&path, after).is_ok() {
+                counters.2 += 1;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 脚本（首行 `#!`）：改首行里的解释器路径，以及文件里**双引号括起来**的旧目录路径。
+///
+/// 后者针对 pip / f2py 这类入口脚本 —— 首行是 `#!/bin/sh`，真正的解释器写在第二行：
+/// `'''exec' "<旧目录>/…/python3.12" "$0" "$@"`。无需改动 / 不是脚本 ⇒ `None`。
+fn rewrite_script<F: Fn(&str) -> Option<String>>(
+    text: &str,
+    legacy_prefix: &str,
+    remap: &F,
+) -> Option<String> {
+    let rest = text.strip_prefix("#!")?;
+    if !rest.contains(legacy_prefix) {
+        return None;
+    }
+    let eol = rest.find('\n');
+    let (first, body) = match eol {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let mut changed = false;
+    let mut out = String::from("#!");
+    match remap(first) {
+        Some(next) => {
+            changed = true;
+            out.push_str(&next);
+        }
+        None => out.push_str(first),
+    }
+    // 按双引号切开：奇数段是引号里的内容，只有「整个引号内容是旧目录下的路径」才改。
+    for (i, seg) in body.split('"').enumerate() {
+        if i > 0 {
+            out.push('"');
+        }
+        match (i % 2 == 1, remap(seg)) {
+            (true, Some(next)) => {
+                changed = true;
+                out.push_str(&next);
+            }
+            _ => out.push_str(seg),
+        }
+    }
+    changed.then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -585,5 +801,117 @@ mod tests {
         assert_eq!(locs[0].target, root.join("Local").join(CLAWDAO_BUNDLE_ID));
         // Linux 没有以 bundle id 命名的其它位置。
         assert!(sibling_locations("linux", &home, &env).is_empty());
+    }
+
+    /// 现场搭一个「已被早期构建搬过目录」的新目录：Store 里带旧路径、悬空符号链接、首行写死旧解释器的脚本。
+    fn staged_repair_fixture(root: &Path) -> (PathBuf, PathBuf) {
+        let legacy = root.join("net.ddn.clawdao");
+        let target = root.join("net.clawdao");
+        let legacy_s = legacy.to_string_lossy().into_owned();
+        touch(&target.join(".migrated-from-net.ddn.clawdao"), "{}");
+        touch(
+            &target.join("store.bin"),
+            &format!(
+                r#"{{"models":[{{"id":"local-stt-sensevoice","localPath":"{legacy_s}/models/stt" , "note": "记忆正文里提到的 {legacy_s}/models/stt 不该被改"}}]}}"#
+            ),
+        );
+        let bin = target.join("runtimes").join("stt").join("venv").join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        touch(
+            &bin.join("pip"),
+            &format!("#!{legacy_s}/runtimes/stt/venv/bin/python\n# {legacy_s}/keep-me\n"),
+        );
+        // pip 式入口脚本：首行是 sh，解释器在第二行的双引号里。
+        touch(
+            &bin.join("f2py"),
+            &format!(
+                "#!/bin/sh\n'''exec' \"{legacy_s}/runtimes/stt/venv/bin/python3.12\" \"$0\" \"$@\"\n# \"not a path {legacy_s}\"\n"
+            ),
+        );
+        touch(&bin.join("not-a-script"), &legacy_s);
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(
+            format!("{legacy_s}/runtimes/stt/venv/bin/python3"),
+            bin.join("python"),
+        )
+        .unwrap();
+        (legacy, target)
+    }
+
+    #[test]
+    fn rewrite_repairs_store_paths_dangling_symlinks_and_shebangs() {
+        let root = tmp("rewrite");
+        let (legacy, target) = staged_repair_fixture(&root);
+        let summary = rewrite_legacy_app_data_paths(&legacy, &target);
+
+        assert!(summary.contains("Store 文件 1"), "{summary}");
+        assert!(summary.contains("脚本 2"), "{summary}");
+        #[cfg(unix)]
+        assert!(summary.contains("符号链接 1"), "{summary}");
+
+        let target_s = target.to_string_lossy().into_owned();
+        let legacy_s = legacy.to_string_lossy().into_owned();
+        let store: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(target.join("store.bin")).unwrap()).unwrap();
+        assert_eq!(
+            store["models"][0]["localPath"],
+            format!("{target_s}/models/stt")
+        );
+        // 叙述性文本里提到的旧路径不是路径配置 ⇒ 不改。
+        assert!(store["models"][0]["note"]
+            .as_str()
+            .unwrap()
+            .contains(&legacy_s));
+        let bin = target.join("runtimes").join("stt").join("venv").join("bin");
+        assert_eq!(
+            fs::read_to_string(bin.join("pip")).unwrap(),
+            format!("#!{target_s}/runtimes/stt/venv/bin/python\n# {legacy_s}/keep-me\n")
+        );
+        assert_eq!(
+            fs::read_to_string(bin.join("f2py")).unwrap(),
+            format!(
+                "#!/bin/sh\n'''exec' \"{target_s}/runtimes/stt/venv/bin/python3.12\" \"$0\" \"$@\"\n# \"not a path {legacy_s}\"\n"
+            )
+        );
+        // 不是脚本的文件不动。
+        assert_eq!(
+            fs::read_to_string(bin.join("not-a-script")).unwrap(),
+            legacy_s
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            fs::read_link(bin.join("python")).unwrap(),
+            PathBuf::from(format!("{target_s}/runtimes/stt/venv/bin/python3"))
+        );
+
+        // 幂等：第二次启动没有东西可改。
+        assert_eq!(
+            rewrite_legacy_app_data_paths(&legacy, &target),
+            "配置里没有指向旧数据目录的路径"
+        );
+        // 「已迁移过」的机器每次启动都会走这一步（见 migrate_before_launch）：
+        // 这里再按真实布局（`~/Library/Application Support/<bundle id>`）搭一份同样的现场。
+        let home = tmp("rewrite-home");
+        let ada = home.join("Library").join("Application Support");
+        staged_repair_fixture(&ada);
+        let env = |_: &str| None::<String>;
+        let report = migrate_before_launch(&env, "macos", &home, "t");
+        assert!(
+            report.app_data_detail.contains("Store 文件 1"),
+            "{}",
+            report.app_data_detail
+        );
+        assert_eq!(report.app_data, Some(AppDataStatus::AlreadyMigrated));
+        // 幂等：再启动一次已无可改写。
+        let again = migrate_before_launch(&env, "macos", &home, "t");
+        assert!(
+            again
+                .app_data_detail
+                .contains("配置里没有指向旧数据目录的路径"),
+            "{}",
+            again.app_data_detail
+        );
+        let _ = fs::remove_dir_all(&home);
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -145,12 +145,17 @@ pub struct AgentServerService {
     /// ⚠️ 锁**不可重入** ⇒ `start()` 的递归重试必须走 `start_locked()`
     ///   （不重新拿锁），否则自己把自己锁死。
     start_lock: Mutex<()>,
+    /// ⭐ sidecar 的「运行阶段」，给 stdio 转发线程判断「输出流关闭」是不是**意外退出**：
+    ///   `0` = 未运行、`1` = 运行中、`2` = 我方主动停止（`stop()` / 退出时的 Drop）。
+    lifecycle: std::sync::Arc<std::sync::atomic::AtomicU8>,
 }
 
 /// Drop guard: kill the child process on exit so it doesn't become orphaned.
 /// This is the safety net — covers window close, tray quit, crash, etc.
 impl Drop for AgentServerService {
     fn drop(&mut self) {
+        // 退出时杀子进程是预期行为 ⇒ 别让转发线程把它记成「意外退出」。
+        self.lifecycle.store(2, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut process_lock) = self.process.try_lock() {
             if let Some(mut child) = process_lock.take() {
                 eprintln!("[services::{}] Drop: killing child pid={}", self.name, child.id());
@@ -234,6 +239,7 @@ impl AgentServerService {
             installing: AtomicBool::new(false),
             start_attempts: AtomicUsize::new(0),
             start_lock: Mutex::new(()),
+            lifecycle: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0)),
         }
     }
 
@@ -942,13 +948,47 @@ impl AgentServerService {
         }
         if let Some(stderr_h) = child.stderr.take() {
             let name = self.name.clone();
+            let lifecycle = std::sync::Arc::clone(&self.lifecycle);
             let _ = std::thread::Builder::new()
                 .name(format!("{}-stderr-drain", self.name))
                 .spawn(move || {
                     use std::io::{BufRead, BufReader};
                     let mut lines = BufReader::new(stderr_h).lines();
+                    // ⭐ 末尾 stderr 的环形缓冲：主进程从 Dock / Finder 启动时，转发到
+                    //   自己 stdout/stderr 的内容直接丢弃 ⇒ sidecar 运行中死掉时
+                    //   「最后一句报错」永远看不到（真机 2026-12-28：就绪 2 分钟后进程消失，
+                    //   agent-server.log 与启动日志都没有任何记录）⇒ EOF 时落盘取证。
+                    let mut tail: std::collections::VecDeque<String> = std::collections::VecDeque::new();
                     while let Some(Ok(line)) = lines.next() {
                         eprintln!("[{}:stderr] {}", name, line);
+                        if tail.len() == 40 {
+                            tail.pop_front();
+                        }
+                        tail.push_back(line);
+                    }
+                    // 只有「运行中」这一种情况下的断流才是意外退出
+                    //（启动失败路径自己会写健康检查失败；我方 stop / 退出是预期行为）。
+                    if lifecycle
+                        .compare_exchange(
+                            1,
+                            0,
+                            std::sync::atomic::Ordering::SeqCst,
+                            std::sync::atomic::Ordering::SeqCst,
+                        )
+                        .is_ok()
+                    {
+                        write_startup_log(
+                            &name,
+                            false,
+                            &format!(
+                                "sidecar 进程已退出（pid={pid}，输出流关闭）—— 末尾 stderr：{}",
+                                if tail.is_empty() {
+                                    "（空）".to_string()
+                                } else {
+                                    tail.into_iter().collect::<Vec<_>>().join(" ⏎ ")
+                                }
+                            ),
+                        );
                     }
                 });
         }
@@ -971,6 +1011,8 @@ impl AgentServerService {
 
         let mut info = self.info.lock().unwrap();
         if port_ready {
+            self.lifecycle
+                .store(1, std::sync::atomic::Ordering::SeqCst);
             self.start_attempts
                 .store(0, std::sync::atomic::Ordering::SeqCst);
             info.status = ServiceStatus::Running;
@@ -1057,6 +1099,8 @@ impl AgentServerService {
         let mut process_lock = self.process.lock().map_err(|e| e.to_string())?;
         let mut info = self.info.lock().map_err(|e| e.to_string())?;
 
+        // 预期中的停止 ⇒ 先标记，再杀（转发线程据此不记「意外退出」）。
+        self.lifecycle.store(2, std::sync::atomic::Ordering::SeqCst);
         if let Some(mut child) = process_lock.take() {
             let _ = child.kill();
         }
@@ -1234,6 +1278,7 @@ impl ServiceRegistry {
                 installing: AtomicBool::new(false),
                 start_attempts: AtomicUsize::new(0),
                 start_lock: Mutex::new(()),
+                lifecycle: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0)),
             };
             reg.services
                 .lock()

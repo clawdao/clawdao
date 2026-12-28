@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 
@@ -33,6 +33,8 @@ import {
   migrateLegacyAppDataDir,
   resolveAppDataDirForBundle,
   resolveWebKitWebsiteDataDir,
+  rewriteLegacyAppDataPaths,
+  unionWebKitAggregateValue,
   WEBKIT_LOCALSTORAGE_MERGE_MARKER,
 } from '../paths';
 
@@ -407,5 +409,128 @@ describe('⭐ WKWebView LocalStorage 合并（只迁了主数据目录的现场�
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('⭐ 搬目录后，配置里写死的绝对路径 / 符号链接 / 脚本首行（2026-12-28 真机）', () => {
+  const legacyHome = '/Users/someone/Library/Application Support/net.ddn.clawdao';
+
+  test('迁移：相对符号链接原样保留；store.bin 与 venv 脚本里的旧路径改到新目录', () => {
+    const root = mkdtempSync(join(tmpdir(), 'clawdao-legacy-paths-'));
+    try {
+      const legacyDir = join(root, 'net.ddn.clawdao');
+      const targetDir = join(root, 'net.clawdao');
+      // 旧目录里的现场：venv 的相对链接 + 带旧绝对路径的 Store + 首行写死旧解释器的脚本。
+      const venvBin = join(legacyDir, 'runtimes', 'stt', 'venv', 'bin');
+      mkdirSync(venvBin, { recursive: true });
+      writeFileSync(join(venvBin, 'python3'), '');
+      symlinkSync('python3', join(venvBin, 'python'));
+      symlinkSync('/opt/miniconda3/bin/python3', join(venvBin, 'py3-base'));
+      writeFileSync(join(venvBin, 'pip'), `#!${legacyDir}/runtimes/stt/venv/bin/python\n# ${legacyDir}/keep-me\n`);
+      // pip 式入口脚本：首行是 sh，解释器在第二行的双引号里。
+      writeFileSync(
+        join(venvBin, 'f2py'),
+        `#!/bin/sh\n'''exec' "${legacyDir}/runtimes/stt/venv/bin/python3.12" "$0" "$@"\n# "not a path ${legacyDir}"\n`,
+      );
+      writeFileSync(
+        join(legacyDir, 'store.bin'),
+        JSON.stringify({
+          models: [{ id: 'local-stt-sensevoice', localPath: `${legacyDir}/models/stt` }],
+          note: `记忆正文里提到的 ${legacyDir}/models/stt 不该被改`,
+        }),
+      );
+      mkdirSync(join(legacyDir, 'models', 'stt'), { recursive: true });
+      writeFileSync(join(legacyDir, 'models', 'stt', 'w.bin'), `${legacyDir}/big`);
+
+      const r = migrateLegacyAppDataDir({ legacyDir, targetDir });
+
+      expect(r.status).toBe('migrated');
+      expect(readlinkSync(join(targetDir, 'runtimes', 'stt', 'venv', 'bin', 'python'))).toBe('python3');
+      expect(readlinkSync(join(targetDir, 'runtimes', 'stt', 'venv', 'bin', 'py3-base'))).toBe(
+        '/opt/miniconda3/bin/python3',
+      );
+      expect(readFileSync(join(targetDir, 'runtimes', 'stt', 'venv', 'bin', 'pip'), 'utf8')).toBe(
+        `#!${targetDir}/runtimes/stt/venv/bin/python\n# ${legacyDir}/keep-me\n`, // 只改首行
+      );
+      const store = JSON.parse(readFileSync(join(targetDir, 'store.bin'), 'utf8'));
+      expect(store.models[0].localPath).toBe(`${targetDir}/models/stt`);
+      expect(readFileSync(join(targetDir, 'runtimes', 'stt', 'venv', 'bin', 'f2py'), 'utf8')).toBe(
+        `#!/bin/sh\n'''exec' "${targetDir}/runtimes/stt/venv/bin/python3.12" "$0" "$@"\n# "not a path ${legacyDir}"\n`,
+      );
+      // 对话 / 记忆正文里提到的旧路径**不是**路径配置 ⇒ 不改（避免篡改历史记录）。
+      expect(store.note).toContain(`${legacyDir}/models/stt`);
+      // 大文件（模型权重）不读进内存改写。
+      expect(readFileSync(join(targetDir, 'models', 'stt', 'w.bin'), 'utf8')).toBe(`${legacyDir}/big`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('已被早期构建迁过的机器：主标记存在 ⇒ 仍按内容补齐，且幂等', () => {
+    const root = mkdtempSync(join(tmpdir(), 'clawdao-legacy-repair-'));
+    try {
+      const legacyDir = join(root, 'net.ddn.clawdao');
+      const targetDir = join(root, 'net.clawdao');
+      mkdirSync(join(targetDir, 'runtimes', 'stt', 'venv', 'bin'), { recursive: true });
+      writeFileSync(join(targetDir, '.migrated-from-net.ddn.clawdao'), '{}');
+      // 早期构建留下的现场：悬空链接指向旧目录 + Store 里的旧路径。
+      symlinkSync(`${legacyDir}/runtimes/stt/venv/bin/python3`, join(targetDir, 'runtimes', 'stt', 'venv', 'bin', 'python'));
+      writeFileSync(join(targetDir, 'store.bin'), JSON.stringify({ entry: `${legacyDir}/runtimes/stt/venv/bin/python3` }));
+
+      const r = migrateLegacyAppDataDir({ legacyDir, targetDir });
+
+      expect(r.status).toBe('already-migrated');
+      expect(r.detail).toContain('Store 文件 1、符号链接 1');
+      expect(readlinkSync(join(targetDir, 'runtimes', 'stt', 'venv', 'bin', 'python'))).toBe(
+        `${targetDir}/runtimes/stt/venv/bin/python3`,
+      );
+      expect(JSON.parse(readFileSync(join(targetDir, 'store.bin'), 'utf8')).entry).toBe(
+        `${targetDir}/runtimes/stt/venv/bin/python3`,
+      );
+      const again = rewriteLegacyAppDataPaths({ legacyDir, targetDir });
+      expect([again.storeFiles, again.symlinks, again.scripts]).toEqual([0, 0, 0]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('⭐ 聚合型 LocalStorage 键：新库里那份可能是残缺构建写的「退化值」', () => {
+  const utf16 = (text: string) => Buffer.from(text, 'utf16le');
+  const utf8 = (text: string) => Buffer.from(text, 'utf8');
+  const session = (title: string, messages: unknown[]) => ({ id: title, title, messages });
+
+  test('会话缓存：旧 2 个会话、新库只剩 1 个空壳 ⇒ 并回 2 个，空壳条目取旧', () => {
+    const legacy = utf16(JSON.stringify({ s1: session('一', ['m1']), s2: session('二', ['m2']) }));
+    const target = utf8(JSON.stringify({ s1: session('新会话', []) }));
+    const merged = unionWebKitAggregateValue('clawdao.chatSession.sessions.v1', legacy, target)!;
+    // 写回沿用新库这一行的编码（这里是 UTF-8）。
+    const parsed = JSON.parse(Buffer.from(merged).toString('utf8')) as Record<string, { title: string }>;
+    expect(Object.keys(parsed).sort()).toEqual(['s1', 's2']);
+    expect(parsed.s1.title).toBe('一');
+  });
+  test('新库条目有内容时以新库为准；序号 / 置顶 / 折叠状态按条目并集', () => {
+    const legacy = utf16(JSON.stringify({ s1: session('旧标题', ['old']), s2: session('二', ['m2']) }));
+    const target = utf16(JSON.stringify({ s1: session('新标题', ['new']) }));
+    const merged = unionWebKitAggregateValue('clawdao.chatSession.sessions.v1', legacy, target)!;
+    expect(Buffer.from(merged).toString('utf16le')).toBe(JSON.stringify({ s1: session('新标题', ['new']), s2: session('二', ['m2']) }));
+
+    const ordinals = unionWebKitAggregateValue(
+      'clawdao.ceoChat.ordinals.v1',
+      utf16(JSON.stringify({ a: 1, b: 2 })),
+      utf16(JSON.stringify({ c: 1 })),
+    )!;
+    expect(JSON.parse(Buffer.from(ordinals).toString('utf16le'))).toEqual({ a: 1, b: 2, c: 1 });
+
+    const pinned = unionWebKitAggregateValue(
+      'clawdao.ceoChat.pinnedIds.v1',
+      utf16(JSON.stringify(['old-1', 'old-2'])),
+      utf8(JSON.stringify(['old-2', 'new-1'])),
+    )!;
+    expect(JSON.parse(Buffer.from(pinned).toString('utf8'))).toEqual(['old-2', 'new-1', 'old-1']);
+  });
+  test('普通键（界面宽度、令牌…）与非 JSON 值 ⇒ 不动新库', () => {
+    expect(unionWebKitAggregateValue('clawdao:appDock:width', utf16('580'), utf16('320'))).toBeNull();
+    expect(unionWebKitAggregateValue('clawdao.chatSession.sessions.v1', utf16('not-json'), utf16('{}'))).toBeNull();
   });
 });

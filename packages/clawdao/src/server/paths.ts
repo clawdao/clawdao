@@ -27,8 +27,11 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  lstatSync,
   readFileSync,
-  renameSync, rmSync, statSync, writeFileSync } from 'fs';
+  readlinkSync,
+  renameSync, rmSync, statSync,
+  symlinkSync, unlinkSync, writeFileSync } from 'fs';
 import { resolve as resolvePath, join as joinPath, dirname as dirnamePath } from 'path';
 import { homedir } from 'os';
 // 主库同样用 `node:sqlite`（见 `db.ts`）；这里是给 WKWebView 的 LocalStorage 库做行合并。
@@ -282,7 +285,9 @@ export function migrateLegacyAppDataDir(opts: {
   const base = { from: legacyDir, to: targetDir, marker };
 
   if (existsSync(marker)) {
-    return { ...base, status: 'already-migrated', detail: `已迁移过（标记：${marker}）` };
+    // 早期构建已经搬过目录，但没改写配置里的绝对路径 / 悬空符号链接 ⇒ 每次启动按内容补齐（幂等）。
+    const rewrite = rewriteLegacyAppDataPaths({ legacyDir, targetDir });
+    return { ...base, status: 'already-migrated', detail: `已迁移过（标记：${marker}）；${rewrite.detail}` };
   }
   if (!existsSync(legacyDir) || !treeHasFiles(legacyDir)) {
     return { ...base, status: 'no-legacy', detail: '旧数据目录不存在或没有数据' };
@@ -303,10 +308,21 @@ export function migrateLegacyAppDataDir(opts: {
   try {
     rmSync(staged, { recursive: true, force: true });
     mkdirSync(dirnamePath(targetDir), { recursive: true });
-    cpSync(legacyDir, staged, { recursive: true, force: true, preserveTimestamps: true });
+    // ⭐⭐ `verbatimSymlinks: true` —— Node 的 cp 默认会把**相对**符号链接「解析」成
+    //   以**源路径**为基准的绝对链接 ⇒ 搬过去后全部指向旧目录（真机 2026-12-28：
+    //   STT 运行时 venv 的 `bin/python -> python3` 被改成
+    //   `…/net.ddn.clawdao/runtimes/stt/venv/bin/python3` ⇒ 悬空、语音识别起不来）。
+    cpSync(legacyDir, staged, {
+      recursive: true,
+      force: true,
+      preserveTimestamps: true,
+      verbatimSymlinks: true,
+    });
     // 新目录此时只可能是「实质为空」的骨架（Rust bootstrap 建的 models/ stage/）⇒ 去掉。
     if (existsSync(targetDir)) rmSync(targetDir, { recursive: true, force: true });
     renameSync(staged, targetDir);
+    // ⭐ 目录已在最终位置 ⇒ 才能把配置里的旧绝对路径改成新目录（早一步会写成中转目录的名字）。
+    rewriteLegacyAppDataPaths({ legacyDir, targetDir });
     writeFileSync(
       marker,
       JSON.stringify(
@@ -386,6 +402,179 @@ export function ensureLegacyAppDataMigrated(
   }
 }
 
+/* ════════════════════ 旧数据目录搬家后，配置里写死的绝对路径 ════════════════════
+ *
+ * ⭐ 目录搬家只改了「文件在哪」，改不了「文件里写着它在哪」。应用数据目录里至少有三类
+ *   内容把**自己的绝对路径**存了下来（真机 2026-12-28，`net.ddn.clawdao → net.clawdao`）：
+ *   ① Tauri Store（`store.bin`）：本地模型条目的 `localPath` / `easyServer.entry*` 指向
+ *      `<旧目录>/models/stt/…`、`<旧目录>/runtimes/stt/venv/bin/python` ⇒ SenseVoice 起不来；
+ *   ② 符号链接：STT 运行时 venv 里 `bin/python -> python3` 这类相对链接，被早期不保留
+ *      原样的复制改写成了指向旧目录的绝对链接（见 `migrateLegacyAppDataDir` 的
+ *      `verbatimSymlinks`）⇒ 悬空；
+ *   ③ venv 里 `bin/pip` 等脚本首行的 `#!<旧目录>/…/python` ⇒ 直接执行会报「找不到解释器」。
+ *
+ * ⇒ 把这三处的「旧目录前缀」改成「新目录前缀」。**按内容判定、不需要标记文件** ⇒ 幂等，
+ *   已经被早期构建迁移过的机器（主迁移标记已存在）下次启动也会被补齐。
+ * ⚠️ 只动**以旧目录开头**的路径，不做全文替换 ⇒ 记忆正文 / 对话记录里提到的旧路径不改。
+ */
+export interface LegacyAppDataPathRewriteResult {
+  /** 被改写的 Tauri Store 文件数（`store.bin` 等顶层的 `*.bin`）。 */
+  storeFiles: number;
+  /** 被改写的悬空符号链接数。 */
+  symlinks: number;
+  /** 被改写首行解释器路径的脚本数（venv `bin/` 下）。 */
+  scripts: number;
+  detail: string;
+}
+
+/** 单个文件读进内存改写的上限；超过的不碰（模型权重等大文件里不会有需要改的路径配置）。 */
+const LEGACY_PATH_REWRITE_MAX_FILE_BYTES = 64 * 1024 * 1024;
+
+export function rewriteLegacyAppDataPaths(opts: {
+  legacyDir: string;
+  targetDir: string;
+}): LegacyAppDataPathRewriteResult {
+  const { legacyDir, targetDir } = opts;
+  const result: LegacyAppDataPathRewriteResult = { storeFiles: 0, symlinks: 0, scripts: 0, detail: '' };
+  if (!legacyDir || !targetDir || legacyDir === targetDir || !existsSync(targetDir)) {
+    result.detail = '无需改写（新旧目录相同或新目录不存在）';
+    return result;
+  }
+  // 只有以「旧目录 + 分隔符」开头才算指向旧目录里的东西，避免 `…/net.ddn.clawdao-other` 被误伤。
+  const legacyPrefix = withTrailingSlash(legacyDir);
+  const targetPrefix = withTrailingSlash(targetDir);
+  /** 把「旧目录下的路径」换成新目录下的同一路径；不是就不动。 */
+  const remap = (p: string): string | null =>
+    p.startsWith(legacyPrefix) ? targetPrefix + p.slice(legacyPrefix.length) : null;
+
+  // ① 顶层的 Tauri Store（`store.bin` 等，JSON 文本）。
+  try {
+    for (const name of readdirSync(targetDir)) {
+      if (!name.endsWith('.bin')) continue;
+      const file = joinPath(targetDir, name);
+      const stat = statSync(file);
+      if (!stat.isFile() || stat.size > LEGACY_PATH_REWRITE_MAX_FILE_BYTES) continue;
+      if (rewriteTextFile(file, legacyPrefix, rewriteJsonPaths(remap))) result.storeFiles += 1;
+    }
+  } catch {
+    /* 读不到就跳过 */
+  }
+
+  // ② ③ 运行时目录树里的符号链接与脚本首行（不跟随链接、不进 node_modules）。
+  const walk = (dir: string, depth: number): void => {
+    if (depth > 12) return;
+    let entries: ReturnType<typeof readdirSync<{ name: string }>>;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name === 'node_modules' || entry.name === '.git') continue;
+      const full = joinPath(dir, entry.name);
+      try {
+        if (entry.isSymbolicLink()) {
+          const remapped = remap(readlinkSync(full));
+          if (!remapped) continue;
+          unlinkSync(full);
+          symlinkSync(remapped, full);
+          result.symlinks += 1;
+        } else if (entry.isDirectory()) {
+          walk(full, depth + 1);
+        } else if (entry.isFile() && statSync(full).size <= 1024 * 1024) {
+          if (rewriteTextFile(full, legacyPrefix, rewriteScript(remap))) result.scripts += 1;
+        }
+      } catch {
+        /* 改不了就保持原样 */
+      }
+    }
+  };
+  walk(joinPath(targetDir, 'runtimes'), 0);
+
+  const touched = result.storeFiles + result.symlinks + result.scripts;
+  result.detail =
+    touched === 0
+      ? '配置里没有指向旧数据目录的路径'
+      : `已把指向旧数据目录的路径改到新目录（Store 文件 ${result.storeFiles}、符号链接 ${result.symlinks}、脚本 ${result.scripts}）`;
+  return result;
+}
+
+function withTrailingSlash(dir: string): string {
+  return dir.endsWith('/') ? dir : `${dir}/`;
+}
+
+/**
+ * Store 是 JSON：只改「**本身就是一个旧目录下的路径**」的字符串值
+ * （本地模型的 `localPath` / `easyServer.entry*`）；叙述性文本里提到的旧路径不动。
+ * 解析不了就原样返回（不猜）。
+ */
+function rewriteJsonPaths(remap: (p: string) => string | null): (text: string) => string {
+  return (text) => {
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return text;
+    }
+    let changed = false;
+    const walk = (value: unknown): unknown => {
+      if (typeof value === 'string') {
+        const next = remap(value);
+        if (next === null) return value;
+        changed = true;
+        return next;
+      }
+      if (Array.isArray(value)) return value.map(walk);
+      if (isPlainObject(value)) {
+        return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v)]));
+      }
+      return value;
+    };
+    const next = walk(data);
+    return changed ? `${JSON.stringify(next, null, 2)}\n` : text;
+  };
+}
+
+/**
+ * 脚本（首行 `#!`）：改首行里的解释器路径，以及文件里**双引号括起来**的旧目录路径。
+ * 后者针对 pip / f2py 这类入口脚本 —— 首行是 `#!/bin/sh`，真正的解释器写在第二行：
+ * `'''exec' "<旧目录>/…/python3.12" "$0" "$@"`。
+ */
+function rewriteScript(remap: (p: string) => string | null): (text: string) => string {
+  return (text) => {
+    if (!text.startsWith('#!')) return text;
+    let changed = false;
+    const apply = (p: string): string => {
+      const next = remap(p);
+      if (next === null) return p;
+      changed = true;
+      return next;
+    };
+    const eol = text.indexOf('\n');
+    const head = apply(text.slice(2, eol === -1 ? text.length : eol));
+    // 按双引号切开：奇数段就是引号里的内容，只有「整个引号内容是旧目录下的路径」才改。
+    const body =
+      eol === -1
+        ? ''
+        : text
+            .slice(eol)
+            .split('"')
+            .map((seg, i) => (i % 2 === 1 ? apply(seg) : seg))
+            .join('"');
+    return changed ? `#!${head}${body}` : text;
+  };
+}
+
+/** 用 `transform` 改写文本文件；内容没变就不落盘。返回是否真的写了。 */
+function rewriteTextFile(file: string, needle: string, transform: (text: string) => string): boolean {
+  const before = readFileSync(file, 'utf8');
+  if (!before.includes(needle)) return false;
+  const after = transform(before);
+  if (after === before) return false;
+  writeFileSync(file, after, { mode: statSync(file).mode });
+  return true;
+}
+
 /** 主数据库的绝对路径（macOS：`~/Library/Application Support/net.clawdao/clawdao.db`）。 */
 export function getClawdaoMainDbPath(): string {
   return resolvePath(getClawdaoAppDataDir(), CLAWDAO_MAIN_DB_FILENAME);
@@ -430,6 +619,8 @@ export interface WebKitLocalStorageMergeResult {
   detail: string;
   /** 补进新库的 key 数（仅 `merged`）。 */
   insertedKeys: number;
+  /** 新旧都有、按条目合并过的聚合型 key 数（仅 `merged`）。 */
+  mergedKeys?: number;
 }
 
 /** `~/Library/WebKit/<bundleId>/WebsiteData`（macOS 专用，纯路径函数）。 */
@@ -464,6 +655,97 @@ function listWebKitLocalStorageDbs(websiteDataDir: string): Array<{ originDir: s
     out.push({ originDir: joinPath(defaultDir, name), db, rows });
   }
   return out;
+}
+
+/* ── 聚合型键 ────────────────────────────────────────────────────────────────
+ *
+ * ⭐⭐ 值是「以会话 id 为键的映射」或「会话 id 列表」的键。迁移不完整时启动过的那一版
+ *   会在**空状态**上把它们整体重写 ⇒ 新库里那份是「退化值」，而它恰好是「新库已有的 key」
+ *   （真机 2026-12-28：会话缓存 489 → 1、老板会话序号 3.2 KB → 1 条、置顶 4 → 1）。
+ *   ⇒ 这类键不能「新库有的不动」，必须**按条目合并**；其余 key 仍是新库优先。
+ *   键名与前端 `store/slices/chatSession.persistence.ts`、`ceoChat.slice.ts`、
+ *   `components/SessionPanel/SessionSidebar.tsx` 保持一致。
+ */
+const WEBKIT_UNION_OBJECT_KEYS: ReadonlySet<string> = new Set([
+  'clawdao.chatSession.sessions.v1', // { <sessionKey>: Session }
+  'clawdao.ceoChat.ordinals.v1', // { <ceoSessionId>: number }
+]);
+const WEBKIT_UNION_ARRAY_KEYS: ReadonlySet<string> = new Set([
+  'clawdao.ceoChat.pinnedIds.v1',
+  'clawdao.ceoChat.dispatchCollapsed.v1',
+  'clawdao.ceoChat.projectGroupsCollapsed.v1',
+  'clawdao.sessionPanel.collapsedProjects',
+]);
+
+/** WebKit LocalStorage 的值有两种并存编码：UTF-16LE（无 BOM）与 UTF-8。 */
+function decodeWebKitLsValue(blob: Uint8Array): string {
+  return Buffer.from(blob).toString(looksLikeUtf16Le(blob) ? 'utf16le' : 'utf8');
+}
+
+/** 首字符若是 ASCII / 拉丁文，UTF-16LE 的头两个字节必有一个是 `0x00`；UTF-8 文本里不会有 `0x00`。 */
+function looksLikeUtf16Le(blob: Uint8Array): boolean {
+  const b = Buffer.from(blob);
+  return (
+    b.length >= 2 &&
+    b.length % 2 === 0 &&
+    ((b[0] !== 0 && b[1] === 0) || (b[0] === 0 && b[1] !== 0))
+  );
+}
+
+/** 写回时**沿用 `like` 那一行的编码** —— 它是当前 WebView 自己写的，一定读得回来。 */
+function encodeWebKitLsValue(text: string, like: Uint8Array): Uint8Array {
+  return Buffer.from(text, looksLikeUtf16Le(like) ? 'utf16le' : 'utf8');
+}
+
+/** 「空壳会话」：残缺构建在空状态上新建的占位（0 条消息）。 */
+function isEmptySessionShell(entry: unknown): boolean {
+  const messages = isPlainObject(entry) ? entry.messages : undefined;
+  return Array.isArray(messages) && messages.length === 0;
+}
+
+/**
+ * 聚合型 key 的按条目合并；不是聚合型 key / 任一侧不是合法 JSON ⇒ 返回 null（保持新库的值）。
+ *
+ * - 映射型：`{ ...旧, ...新 }`；但会话缓存里「新 = 空壳、旧 = 有内容」的条目取旧
+ *   （残缺构建把老会话改写成了空壳）。
+ * - 列表型：新库顺序在前，再补上只在旧库里的条目。
+ */
+export function unionWebKitAggregateValue(
+  key: string,
+  legacyBlob: Uint8Array,
+  targetBlob: Uint8Array,
+): Uint8Array | null {
+  try {
+    const legacyText = decodeWebKitLsValue(legacyBlob);
+    const targetText = decodeWebKitLsValue(targetBlob);
+    if (WEBKIT_UNION_OBJECT_KEYS.has(key)) {
+      const legacy = JSON.parse(legacyText) as Record<string, unknown>;
+      const target = JSON.parse(targetText) as Record<string, unknown>;
+      if (!isPlainObject(legacy) || !isPlainObject(target)) return null;
+      const merged: Record<string, unknown> = { ...legacy, ...target };
+      if (key === 'clawdao.chatSession.sessions.v1') {
+        for (const id of Object.keys(legacy)) {
+          if (isEmptySessionShell(target[id]) && !isEmptySessionShell(legacy[id])) merged[id] = legacy[id];
+        }
+      }
+      return encodeWebKitLsValue(JSON.stringify(merged), targetBlob);
+    }
+    if (WEBKIT_UNION_ARRAY_KEYS.has(key)) {
+      const legacy = JSON.parse(legacyText) as unknown[];
+      const target = JSON.parse(targetText) as unknown[];
+      if (!Array.isArray(legacy) || !Array.isArray(target)) return null;
+      const seen = new Set(target);
+      const merged = [...target, ...legacy.filter((item) => !seen.has(item) && seen.add(item))];
+      return encodeWebKitLsValue(JSON.stringify(merged), targetBlob);
+    }
+  } catch {
+    /* 解析不了就不动这一行 */
+  }
+  return null;
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /**
@@ -512,13 +794,25 @@ export function mergeLegacyWebKitLocalStorage(opts: {
     }
     const target = new DatabaseSync(targetMain.db);
     let inserted = 0;
+    let mergedKeys = 0;
     try {
       target.exec('BEGIN IMMEDIATE');
       try {
         const insert = target.prepare('INSERT OR IGNORE INTO ItemTable (key, value) VALUES (?, ?)');
+        const lookup = target.prepare('SELECT value FROM ItemTable WHERE key = ?');
+        const update = target.prepare('UPDATE ItemTable SET value = ? WHERE key = ?');
         for (const row of rows) {
-          const res = insert.run(row.key, row.value);
-          inserted += Number(res.changes);
+          const current = lookup.get(row.key) as { value: Uint8Array } | undefined;
+          if (!current) {
+            inserted += Number(insert.run(row.key, row.value).changes);
+            continue;
+          }
+          // 新库已有这个 key：只有「聚合型键」需要按条目合并，其余保持新库的值。
+          const unioned = unionWebKitAggregateValue(row.key, row.value, current.value);
+          if (unioned) {
+            update.run(unioned, row.key);
+            mergedKeys += 1;
+          }
         }
         target.exec('COMMIT');
       } catch (e) {
@@ -528,13 +822,16 @@ export function mergeLegacyWebKitLocalStorage(opts: {
     } finally {
       target.close();
     }
-    writeFileSync(marker, JSON.stringify({ from: legacyMain.db, to: targetMain.db, insertedKeys: inserted }) + '\n', {
-      mode: 0o600,
-    });
+    writeFileSync(
+      marker,
+      JSON.stringify({ from: legacyMain.db, to: targetMain.db, insertedKeys: inserted, mergedKeys }) + '\n',
+      { mode: 0o600 },
+    );
     return {
       insertedKeys: inserted,
+      mergedKeys,
       status: 'merged',
-      detail: `已把旧 LocalStorage 合并进新库（补 ${inserted} / ${rows.length} 个 key）：${targetMain.db}`,
+      detail: `已把旧 LocalStorage 合并进新库（补 ${inserted} 个 key、按条目合并 ${mergedKeys} 个聚合键 / 旧库共 ${rows.length} 个 key）：${targetMain.db}`,
     };
   } catch (e) {
     return {
