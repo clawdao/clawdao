@@ -327,5 +327,5 @@ scripts/abab-*.py
 scripts/*-abab.sh
 scripts/fix71-abab.mjs
 
-# workbuddy agent scratch area (memory/ stays tracked on purpose).
-.workbuddy/tmp/
+# workbuddy agent workspace (memory logs included) — local only, never tracked.
+.workbuddy/
