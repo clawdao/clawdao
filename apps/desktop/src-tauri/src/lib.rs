@@ -233,6 +233,14 @@ pub fn run() {
     // See Cargo.toml §"rustls = 0.23 ring" for the build-side rationale.
     let _ = rustls::crypto::ring::default_provider().install_default();
 
+    // ⭐ 2026-12-28 —— bundle id 变更后的旧数据迁移，必须**先于** `tauri::Builder`：
+    //   Tauri 2 在 `setup` 之前就已建好配置里的窗口，届时 WebView 已打开新的（空的）
+    //   WebKit 目录、前端也可能已把空的 `store.bin` 读进内存 ⇒ 再搬盘就被覆写
+    //   （真机：`store.bin` 从 77 KB / 25 key 变成 3 KB / 5 key）。
+    //   永不 panic：失败只记日志，启动照常继续（旧目录原样保留）。
+    let migration = core::bundle_migration::run_before_launch();
+    migration.log_summary();
+
     let builder = tauri::Builder::default();
 
     // WebDriver support for E2E tests (macOS) — debug builds only.

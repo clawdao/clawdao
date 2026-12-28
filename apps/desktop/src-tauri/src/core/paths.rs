@@ -27,6 +27,15 @@
 
 use std::path::PathBuf;
 
+/// 当前 bundle id —— 必须与 `apps/desktop/src-tauri/tauri.conf.json` 的 `identifier`
+/// 完全一致（sidecar 的守卫 `__tests__/appDataDir.test.ts` 盯着 TS 侧的同名常量）。
+/// Rust 侧只用于「旧数据目录迁移」的路径推算（见 `core/bundle_migration.rs`），
+/// 正常路径一律走 Tauri 的 `app_data_dir()`。
+pub const CLAWDAO_BUNDLE_ID: &str = "net.clawdao";
+
+/// 旧 bundle id（2026-12-28 之前）—— **只用于旧数据迁移**，不要再拿它建路径。
+pub const LEGACY_CLAWDAO_BUNDLE_ID: &str = "net.ddn.clawdao";
+
 /// Directory name for the ClawDao user data root when `CLAWDAO_HOME`
 /// is unset. Chosen per user request (was `workspace`, renamed 2026-07-22).
 pub const CLAWDAO_HOME_DIRNAME: &str = "ClawDao";

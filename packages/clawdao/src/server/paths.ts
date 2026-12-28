@@ -22,9 +22,17 @@
  * sidecar are bugs — route through these helpers instead.
  */
 
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { resolve as resolvePath, join as joinPath, dirname as dirnamePath } from 'path';
 import { homedir } from 'os';
+// 主库同样用 `node:sqlite`（见 `db.ts`）；这里是给 WKWebView 的 LocalStorage 库做行合并。
+import { DatabaseSync } from 'node:sqlite';
 
 import { SPACE_ARCHIVE_DIRNAME } from '../shared/space-root-default';
 
@@ -184,6 +192,12 @@ export function getClawdaoAppDataDir(
  * `stage/` 全留在旧目录里，新版会「打开一个空库」= 用户看到的员工/会话全没了。
  * ⇒ 首次启动做**一次性迁移**：旧目录有数据、新目录「实质为空」时把旧目录搬过去，
  * 并写标记文件 `.migrated-from-net.ddn.clawdao`，永不重复搬。
+ *
+ * ⭐⭐ **桌面端的主迁移在 Rust 侧**（`apps/desktop/src-tauri/src/core/bundle_migration.rs`，
+ *   `tauri::Builder` 之前跑 —— 那时 WebView / Tauri Store 都还没打开；它还负责 WebKit /
+ *   Preferences / Cookie / Caches 这些同样以 bundle id 命名的目录）。本文件这套是
+ *   **sidecar 独立运行（daemon / 浏览器形态）时的兜底**，两边共用同一个标记文件与同一套规则，
+ *   谁先跑谁搬，另一个看到标记就跳过。
  *
  * 规则（用户 2026-12-28 拍板）：
  *   ① 新目录是首选。
@@ -375,6 +389,177 @@ export function ensureLegacyAppDataMigrated(
 /** 主数据库的绝对路径（macOS：`~/Library/Application Support/net.clawdao/clawdao.db`）。 */
 export function getClawdaoMainDbPath(): string {
   return resolvePath(getClawdaoAppDataDir(), CLAWDAO_MAIN_DB_FILENAME);
+}
+
+/* ════════════════════ WKWebView LocalStorage 合并（macOS，2026-12-28）════════════════════
+ *
+ * ⭐ 主迁移（含 WebKit 目录整体复制）在 **Rust 侧**：`core/bundle_migration.rs`，
+ *   于 `tauri::Builder` 之前跑（那时 WebView 还没打开）⇒ 正常升级路径根本走不到这里。
+ *
+ * 这里只兜底一种现场：用户已经用**只迁了主数据目录**的旧构建启动过新版
+ *   ⇒ `~/Library/WebKit/net.clawdao/` 已经有了自己的 `Default/salt` 与一个
+ *   **新的** origin 目录（WebKit 的 origin 目录名 = 加盐哈希 ⇒ 与旧 bundle 下的目录名
+ *   不同），旧 LocalStorage（`clawdao.projects.v1` 应用清单、分组折叠状态…）则在
+ *   `~/Library/WebKit/net.ddn.clawdao/` 里 ⇒ 应用清单为空、侧栏分组全掉进「任务」。
+ *   （真机 2026-12-28：旧库 100 key / 5.5 MB，新库 10 key / 136 KB。）
+ *
+ * ⇒ 两边都有数据时按**行**合并：把旧库里「新库没有的 key」补进新库
+ *   （新库已有的 key 不动 —— 那是用户此刻正在用的状态）。
+ *
+ * ⚠️ 为什么不改 salt / 不整体覆盖：salt 的派生规则是 WebKit 内部实现，赌它不如
+ *   直接写进 WebView **此刻正在用**的那个库稳。
+ * ⚠️ WebView 进程内有内存缓存 ⇒ 合并后的 key 要**重载 / 重启**后才被前端看到。
+ */
+
+/** 合并完成的标记文件（写在 `~/Library/WebKit/<新 bundle>/WebsiteData/` 根）。 */
+export const WEBKIT_LOCALSTORAGE_MERGE_MARKER = '.legacy-localstorage-merged';
+
+export type WebKitLocalStorageMergeStatus =
+  | 'merged'
+  | 'already-merged'
+  /** 非 macOS，或任一侧没有 `Default/salt`（= 没有 WebView 数据） */
+  | 'not-applicable'
+  /** salt 相同 ⇒ Rust 已整体复制过，是同一份存储 */
+  | 'same-store'
+  /** 旧库没有任何 LocalStorage 数据 */
+  | 'nothing-to-merge'
+  | 'failed';
+
+export interface WebKitLocalStorageMergeResult {
+  status: WebKitLocalStorageMergeStatus;
+  detail: string;
+  /** 补进新库的 key 数（仅 `merged`）。 */
+  insertedKeys: number;
+}
+
+/** `~/Library/WebKit/<bundleId>/WebsiteData`（macOS 专用，纯路径函数）。 */
+export function resolveWebKitWebsiteDataDir(bundleId: string, home: string = getHomeDirectory()): string {
+  return joinPath(home, 'Library', 'WebKit', bundleId, 'WebsiteData');
+}
+
+/** `WebsiteData/Default/<originHash>/<originHash>/LocalStorage/localstorage.sqlite3` 的全部实例。 */
+function listWebKitLocalStorageDbs(websiteDataDir: string): Array<{ originDir: string; db: string; rows: number }> {
+  const defaultDir = joinPath(websiteDataDir, 'Default');
+  let entries: string[];
+  try {
+    entries = readdirSync(defaultDir);
+  } catch {
+    return [];
+  }
+  const out: Array<{ originDir: string; db: string; rows: number }> = [];
+  for (const name of entries) {
+    const db = joinPath(defaultDir, name, name, 'LocalStorage', 'localstorage.sqlite3');
+    if (!existsSync(db)) continue;
+    let rows = 0;
+    try {
+      const conn = new DatabaseSync(db, { readOnly: true });
+      try {
+        rows = Number((conn.prepare('SELECT count(*) AS n FROM ItemTable').get() as { n: number }).n);
+      } finally {
+        conn.close();
+      }
+    } catch {
+      rows = 0;
+    }
+    out.push({ originDir: joinPath(defaultDir, name), db, rows });
+  }
+  return out;
+}
+
+/**
+ * **纯函数**（只依赖入参路径）⇒ 可直接单测。见本节顶部说明。
+ */
+export function mergeLegacyWebKitLocalStorage(opts: {
+  legacyWebsiteData: string;
+  targetWebsiteData: string;
+  markerFilename?: string;
+}): WebKitLocalStorageMergeResult {
+  const { legacyWebsiteData, targetWebsiteData } = opts;
+  const marker = joinPath(targetWebsiteData, opts.markerFilename ?? WEBKIT_LOCALSTORAGE_MERGE_MARKER);
+  const base = { insertedKeys: 0 };
+  const legacySalt = joinPath(legacyWebsiteData, 'Default', 'salt');
+  const targetSalt = joinPath(targetWebsiteData, 'Default', 'salt');
+  if (!existsSync(legacySalt) || !existsSync(targetSalt)) {
+    return { ...base, status: 'not-applicable', detail: '任一侧没有 WebView 数据（缺少 Default/salt）' };
+  }
+  if (existsSync(marker)) {
+    return { ...base, status: 'already-merged', detail: `已合并过（标记：${marker}）` };
+  }
+  try {
+    if (readFileSync(legacySalt).equals(readFileSync(targetSalt))) {
+      return { ...base, status: 'same-store', detail: '新旧 salt 相同 ⇒ 同一份 LocalStorage，无需合并' };
+    }
+  } catch {
+    /* 读不到 salt 就按「不同」处理，下面逐行合并 */
+  }
+  // 主 origin = 行数最多的那个（另一个通常是 WebInspector 的存储）。
+  const legacyMain = listWebKitLocalStorageDbs(legacyWebsiteData).sort((a, b) => b.rows - a.rows)[0];
+  if (!legacyMain || legacyMain.rows === 0) {
+    return { ...base, status: 'nothing-to-merge', detail: '旧 LocalStorage 没有数据' };
+  }
+  const targetMain = listWebKitLocalStorageDbs(targetWebsiteData).sort((a, b) => b.rows - a.rows)[0];
+  if (!targetMain) {
+    return { ...base, status: 'nothing-to-merge', detail: '新 LocalStorage 尚未建立 ⇒ 交给 Rust 侧整体复制' };
+  }
+
+  try {
+    const legacy = new DatabaseSync(legacyMain.db, { readOnly: true });
+    let rows: Array<{ key: string; value: Uint8Array }>;
+    try {
+      rows = legacy.prepare('SELECT key, value FROM ItemTable').all() as Array<{ key: string; value: Uint8Array }>;
+    } finally {
+      legacy.close();
+    }
+    const target = new DatabaseSync(targetMain.db);
+    let inserted = 0;
+    try {
+      target.exec('BEGIN IMMEDIATE');
+      try {
+        const insert = target.prepare('INSERT OR IGNORE INTO ItemTable (key, value) VALUES (?, ?)');
+        for (const row of rows) {
+          const res = insert.run(row.key, row.value);
+          inserted += Number(res.changes);
+        }
+        target.exec('COMMIT');
+      } catch (e) {
+        target.exec('ROLLBACK');
+        throw e;
+      }
+    } finally {
+      target.close();
+    }
+    writeFileSync(marker, JSON.stringify({ from: legacyMain.db, to: targetMain.db, insertedKeys: inserted }) + '\n', {
+      mode: 0o600,
+    });
+    return {
+      insertedKeys: inserted,
+      status: 'merged',
+      detail: `已把旧 LocalStorage 合并进新库（补 ${inserted} / ${rows.length} 个 key）：${targetMain.db}`,
+    };
+  } catch (e) {
+    return {
+      ...base,
+      status: 'failed',
+      detail: `LocalStorage 合并失败（两侧数据均未删除）：${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
+}
+
+/**
+ * 生产入口：按当前 bundle id 算出新旧 `WebsiteData`，做一次合并。
+ *
+ * ⚠️ 显式设了 `CLAWDAO_APP_DATA_DIR`（dev 隔离 / 测试）⇒ 跳过，与主迁移同一口径。
+ * ⚠️ **永不抛异常**。
+ */
+export function ensureLegacyWebKitLocalStorageMerged(): WebKitLocalStorageMergeResult {
+  if (process.platform !== 'darwin' || readEnvDir(process.env.CLAWDAO_APP_DATA_DIR)) {
+    return { status: 'not-applicable', insertedKeys: 0, detail: '非 macOS 或设了 CLAWDAO_APP_DATA_DIR ⇒ 跳过' };
+  }
+  const home = getHomeDirectory();
+  return mergeLegacyWebKitLocalStorage({
+    legacyWebsiteData: resolveWebKitWebsiteDataDir(LEGACY_CLAWDAO_BUNDLE_ID, home),
+    targetWebsiteData: resolveWebKitWebsiteDataDir(CLAWDAO_BUNDLE_ID, home),
+  });
 }
 
 /**

@@ -29,8 +29,11 @@ import {
   ensureLegacyAppDataMigrated,
   getClawdaoAppDataDir,
   getClawdaoMainDbPath,
+  mergeLegacyWebKitLocalStorage,
   migrateLegacyAppDataDir,
   resolveAppDataDirForBundle,
+  resolveWebKitWebsiteDataDir,
+  WEBKIT_LOCALSTORAGE_MERGE_MARKER,
 } from '../paths';
 
 /** 仓库根（`packages/clawdao/` 要上溯 3 级）。 */
@@ -110,6 +113,28 @@ describe('⭐ 主数据库路径 —— 与 Rust 侧同一个文件', () => {
 });
 
 /* ══════════════════ 旧数据目录自动迁移（2026-12-28 bundle id 变更）══════════════════ */
+
+describe('⭐ bundle id 迁移：Rust 侧常量与 sidecar 同源（2026-12-28）', () => {
+  test('core/paths.rs 的 bundle id 常量与 sidecar 逐字一致（先剥注释再匹配）', () => {
+    // Rust 侧迁移（`core/bundle_migration.rs`）在 WebView 之前跑，靠这两个常量算新旧目录；
+    // 一旦与 sidecar / tauri.conf.json 漂移，两边会搬去不同的地方。
+    const src = readFileSync(
+      resolve(REPO_ROOT, 'apps/desktop/src-tauri/src/core/paths.rs'),
+      'utf8',
+    ).replace(/^\s*\/\/.*$/gm, '');
+    expect(src).toContain(`pub const CLAWDAO_BUNDLE_ID: &str = "${CLAWDAO_BUNDLE_ID}";`);
+    expect(src).toContain(`pub const LEGACY_CLAWDAO_BUNDLE_ID: &str = "${LEGACY_CLAWDAO_BUNDLE_ID}";`);
+    // 迁移入口必须先于 Builder（Tauri 2 在 setup 之前就建好了窗口）。
+    const lib = readFileSync(resolve(REPO_ROOT, 'apps/desktop/src-tauri/src/lib.rs'), 'utf8').replace(
+      /^\s*\/\/.*$/gm,
+      '',
+    );
+    expect(lib.indexOf('bundle_migration::run_before_launch()')).toBeGreaterThan(-1);
+    expect(lib.indexOf('bundle_migration::run_before_launch()')).toBeLessThan(
+      lib.indexOf('tauri::Builder::default()'),
+    );
+  });
+});
 
 describe('⭐ 应用标识 net.ddn.clawdao → net.clawdao 后的旧数据目录自动迁移', () => {
   const mkTmp = () => mkdtempSync(join(tmpdir(), 'clawdao-migrate-'));
@@ -273,6 +298,114 @@ describe('⭐ 应用标识 net.ddn.clawdao → net.clawdao 后的旧数据目录
       if (savedXdg !== undefined) process.env.XDG_DATA_HOME = savedXdg;
       if (savedAppdata !== undefined) process.env.APPDATA = savedAppdata;
       rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('⭐ WKWebView LocalStorage 合并（只迁了主数据目录的现场兜底，2026-12-28）', () => {
+  const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+
+  /** 在 `websiteData/Default/<hash>/<hash>/LocalStorage/` 下建一个 LocalStorage 库。 */
+  const mkStore = (websiteData: string, hash: string, salt: string, rows: Record<string, string>) => {
+    const dir = join(websiteData, 'Default');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'salt'), salt);
+    const dbPath = join(dir, hash, hash, 'LocalStorage', 'localstorage.sqlite3');
+    mkdirSync(join(dir, hash, hash, 'LocalStorage'), { recursive: true });
+    const conn = new DatabaseSync(dbPath);
+    conn.exec('CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB NOT NULL ON CONFLICT FAIL)');
+    const insert = conn.prepare('INSERT INTO ItemTable (key, value) VALUES (?, ?)');
+    for (const [k, v] of Object.entries(rows)) insert.run(k, Buffer.from(v, 'utf8'));
+    conn.close();
+    return dbPath;
+  };
+
+  const readAll = (dbPath: string) => {
+    const conn = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      return Object.fromEntries(
+        (conn.prepare('SELECT key, value FROM ItemTable').all() as Array<{ key: string; value: Uint8Array }>).map(
+          (r) => [r.key, Buffer.from(r.value).toString('utf8')],
+        ),
+      );
+    } finally {
+      conn.close();
+    }
+  };
+
+  test('真机现场：旧库有应用清单、新库只有今天的状态 ⇒ 按行合并，新库已有的 key 不动', () => {
+    const root = mkdtempSync(join(tmpdir(), 'clawdao-webkit-merge-'));
+    try {
+      const legacy = resolveWebKitWebsiteDataDir(LEGACY_CLAWDAO_BUNDLE_ID, root);
+      const target = resolveWebKitWebsiteDataDir(CLAWDAO_BUNDLE_ID, root);
+      // 旧 bundle 下：主 origin（含应用清单）+ WebInspector 的 origin（行数少）。
+      mkStore(legacy, 'legacy-main', 'salt-legacy', {
+        'clawdao.projects.v1': '[{"id":"p1"}]',
+        'clawdao.chatSession.sessions.v1': 'old-cache',
+        'clawdao.sessionPanel.collapsedProjects': '[]',
+      });
+      mkStore(legacy, 'legacy-inspector', 'salt-legacy', { 'com.apple.WebInspector.x': '1', 'com.apple.WebInspector.y': '2' });
+      // 新 bundle 下：salt 不同、origin 目录名也不同（加盐哈希）。
+      const targetMain = mkStore(target, 'target-main', 'salt-target', {
+        'clawdao.chatSession.sessions.v1': 'new-cache',
+        'clawdao:appDock:width': '320',
+      });
+
+      const r = mergeLegacyWebKitLocalStorage({ legacyWebsiteData: legacy, targetWebsiteData: target });
+
+      expect(r.status).toBe('merged');
+      expect(r.insertedKeys).toBe(2);
+      expect(readAll(targetMain)).toEqual({
+        'clawdao.chatSession.sessions.v1': 'new-cache', // 新库已有 ⇒ 不被旧库覆盖
+        'clawdao:appDock:width': '320',
+        'clawdao.projects.v1': '[{"id":"p1"}]', // 旧库补进来
+        'clawdao.sessionPanel.collapsedProjects': '[]',
+      });
+      // 幂等：标记在 ⇒ 不再动库。
+      expect(mergeLegacyWebKitLocalStorage({ legacyWebsiteData: legacy, targetWebsiteData: target }).status).toBe(
+        'already-merged',
+      );
+      expect(existsSync(join(target, WEBKIT_LOCALSTORAGE_MERGE_MARKER))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('salt 相同（Rust 已整体复制）⇒ 同一份存储，不合并', () => {
+    const root = mkdtempSync(join(tmpdir(), 'clawdao-webkit-same-'));
+    try {
+      const legacy = resolveWebKitWebsiteDataDir(LEGACY_CLAWDAO_BUNDLE_ID, root);
+      const target = resolveWebKitWebsiteDataDir(CLAWDAO_BUNDLE_ID, root);
+      mkStore(legacy, 'h', 'same-salt', { 'clawdao.projects.v1': '[]' });
+      mkStore(target, 'h', 'same-salt', { 'clawdao.projects.v1': '[]' });
+      const r = mergeLegacyWebKitLocalStorage({ legacyWebsiteData: legacy, targetWebsiteData: target });
+      expect(r.status).toBe('same-store');
+      expect(existsSync(join(target, WEBKIT_LOCALSTORAGE_MERGE_MARKER))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('任一侧没有 WebView 数据 / 旧库为空 / 新库尚未建立 ⇒ 都是不动盘的状态', () => {
+    const root = mkdtempSync(join(tmpdir(), 'clawdao-webkit-none-'));
+    try {
+      const legacy = resolveWebKitWebsiteDataDir(LEGACY_CLAWDAO_BUNDLE_ID, root);
+      const target = resolveWebKitWebsiteDataDir(CLAWDAO_BUNDLE_ID, root);
+      const noSalt = mergeLegacyWebKitLocalStorage({ legacyWebsiteData: legacy, targetWebsiteData: target });
+      expect(noSalt.status).toBe('not-applicable');
+
+      mkdirSync(join(legacy, 'Default'), { recursive: true });
+      mkdirSync(join(target, 'Default'), { recursive: true });
+      writeFileSync(join(legacy, 'Default', 'salt'), 'a');
+      writeFileSync(join(target, 'Default', 'salt'), 'b');
+      const emptyLegacy = mergeLegacyWebKitLocalStorage({ legacyWebsiteData: legacy, targetWebsiteData: target });
+      expect(emptyLegacy.status).toBe('nothing-to-merge');
+
+      mkStore(legacy, 'h', 'a', { 'clawdao.projects.v1': '[]' });
+      const noTarget = mergeLegacyWebKitLocalStorage({ legacyWebsiteData: legacy, targetWebsiteData: target });
+      expect(noTarget.status).toBe('nothing-to-merge');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

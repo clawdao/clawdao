@@ -224,7 +224,11 @@ import { randomBytes } from 'crypto';
 import { readFileSync, writeFileSync, existsSync, chmodSync, mkdirSync, statSync, rmSync } from 'fs';
 import { resolve as resolvePath } from 'path';
 
-import { getClawdaoHome, legacyLaunchAgentPlistPaths } from './paths';
+import {
+  ensureLegacyWebKitLocalStorageMerged,
+  getClawdaoHome,
+  legacyLaunchAgentPlistPaths,
+} from './paths';
 // Plan 33 (v1.0.26) — runtimeRegistry was added in src/runtimeRegistry.ts
 // and `app.get('/api/runtimes', ...)` (a few lines below) calls
 // `listRuntimes()` / `readyCount()`. v1.0.26 ship forgot this import —
@@ -408,6 +412,18 @@ async function main() {
     }
   } catch (err) {
     logger.warn({ err }, '旧标识 LaunchAgent 清理失败（可忽略；手动删除即可）');
+  }
+
+  // ⭐ 2026-12-28：同一次 bundle id 变更里，WKWebView 的 LocalStorage 也按 bundle id 分目录。
+  //   正常升级由 Rust 侧（`core/bundle_migration.rs`，先于 WebView）整体复制；这里只兜底
+  //   「已经用只迁了主数据目录的构建启动过」的现场 —— 详见 `paths.ts` 的合并一节。
+  try {
+    const webkit = ensureLegacyWebKitLocalStorageMerged();
+    if (webkit.status === 'merged' || webkit.status === 'failed') {
+      logger.warn({ status: webkit.status, insertedKeys: webkit.insertedKeys }, `[webkit-localstorage-merge] ${webkit.detail}`);
+    }
+  } catch (err) {
+    logger.warn({ err }, '旧标识 LocalStorage 合并异常（已忽略；不影响启动）');
   }
 
   logger.info('Starting Pi HTTP Gateway…');
