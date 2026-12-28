@@ -704,7 +704,7 @@ yarn upload-release --platform mac --version 1.0.31 --dry-run --keep-versions 3
 
 | 变量 | 必需 | 模式 | 说明 |
 |------|------|------|------|
-| `CLAWDAO_UPDATE_MIRRORS` | 是 | 全部 | **客户端端点清单**（逗号分隔，顺序 = Tauri 2 的尝试顺序）。主 = `https://s3.limschain.com/clawdao`（七牛云绑定域名，**桶名不在路径里**，唯一的 S3 后端），备 = `https://clawdao.github.io/clawdao-releases`（GitHub Pages，独立基础设施兜底；清单在**仓库根**，没有 `clawdao/` 这一层） |
+| `CLAWDAO_UPDATE_MIRRORS` | 是 | 全部 | **客户端端点清单**（逗号分隔，顺序 = Tauri 2 的尝试顺序）。主 = `https://s3.limschain.com/clawdao`（七牛云绑定域名，**桶名不在路径里**）；第一备选 = `https://s3.ddn.net/ddn-hub/clawdao`（自建 MinIO，仍在用；path-style，**桶名在路径里**）；末位兜底 = `https://clawdao.github.io/clawdao-releases`（GitHub Pages，独立基础设施；清单在**仓库根**，没有 `clawdao/` 这一层） |
 | `CLAWDAO_UPDATE_BASE_URL` | 否 | 全部 | 旧变量（单端点），会被自动追加内置兜底；**新代码用 `CLAWDAO_UPDATE_MIRRORS`** |
 | `CLAWDAO_UPDATE_URL` | 是 | 发布 | 主镜像的**公共读基址**（产物下载 URL 前缀），默认 `https://s3.limschain.com`。⚠️ **不是** `CLAWDAO_UPDATE_BASE_URL` |
 | `CLAWDAO_S3_MIRRORS_JSON` | 是 | 发布 | **S3 发布拓扑**（JSON 数组，每个 S3 镜像一份；GitHub Pages 不是 S3 镜像，不写在这里）。字段：`label` / `endpoint`（S3 API 上传地址）/ `bucket` / `prefix` / `publicBaseUrl`（公共读基址）/ `accessKeyIdEnv` / `secretAccessKeyEnv`（**用环境变量名引用密钥，密钥不进仓库**） |

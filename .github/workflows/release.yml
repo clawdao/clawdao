@@ -47,9 +47,10 @@ env:
   #   ⛔ 注意 env 文件优先于 process.env ⇒ 本文件里的扁平变量**只在
   #   `.env.production` 没有对应键时**才生效。
   CLAWDAO_S3_ENDPOINT: ${{ vars.CLAWDAO_S3_ENDPOINT || 'https://s3-cn-north-1.qiniucs.com' }}
-  # 客户端端点清单（主 → 备）。Tauri 2 依次尝试，404 会跳过继续下一个。
-  # 主 = 七牛云（绑定域名，桶名不在路径里）；备 = GitHub Pages（仓库根清单）。
-  CLAWDAO_UPDATE_MIRRORS: ${{ vars.CLAWDAO_UPDATE_MIRRORS || 'https://s3.limschain.com/clawdao,https://clawdao.github.io/clawdao-releases' }}
+  # 客户端端点清单（主 → 第一备选 → 末位兜底）。Tauri 2 依次尝试，404 会跳过继续下一个。
+  # 主 = 七牛云（绑定域名，桶名不在路径里）；第一备选 = s3.ddn.net（自建 MinIO，path-style，带桶名）；
+  # 末位兜底 = GitHub Pages（仓库根清单）。
+  CLAWDAO_UPDATE_MIRRORS: ${{ vars.CLAWDAO_UPDATE_MIRRORS || 'https://s3.limschain.com/clawdao,https://s3.ddn.net/ddn-hub/clawdao,https://clawdao.github.io/clawdao-releases' }}
   # 主镜像的**公共读基址**（产物下载 URL 前缀）——七牛云是绑定域名形态，桶名不在路径里。
   CLAWDAO_UPDATE_BASE_URL: ${{ vars.CLAWDAO_UPDATE_BASE_URL || 'https://s3.limschain.com/clawdao' }}
   # 七牛云 AK/SK（掩码变量）—— 这是**唯一**的 S3 发布镜像的凭据；

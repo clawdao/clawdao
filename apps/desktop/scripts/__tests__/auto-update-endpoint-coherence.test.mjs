@@ -98,9 +98,10 @@ describe("自动更新配置自洽性", () => {
     }
   });
 
-  it("主 = 七牛云（绑定域名），备 = GitHub Pages（独立基础设施兜底）", () => {
-    // 2026-11-13 决策：**自建 MinIO 下线**，七牛云是唯一的 S3 后端；
-    // GitHub Pages 是不同 provider 的兜底（S3 整体故障时顶上）。
+  it("主 = 七牛云（绑定域名），第一备选 = s3.ddn.net，末位兜底 = GitHub Pages", () => {
+    // 2026-12-28 决策：七牛云是主；自建 MinIO（s3.ddn.net）仍在用 ⇒ 第一备选；
+    // GitHub Pages 是不同 provider 的末位兜底（两个 S3 都故障时顶上）。
+    // s3.ddn.net 是 path-style ⇒ 公共地址**带桶名**（与七牛云形态相反）。
     assert.strictEqual(
       mirrors[0],
       "https://s3.limschain.com/clawdao",
@@ -108,8 +109,13 @@ describe("自动更新配置自洽性", () => {
     );
     assert.strictEqual(
       mirrors[1],
+      "https://s3.ddn.net/ddn-hub/clawdao",
+      "第一备选必须是 s3.ddn.net（path-style，桶名在路径里）"
+    );
+    assert.strictEqual(
+      mirrors[2],
       "https://clawdao.github.io/clawdao-releases",
-      "备镜像必须是 GitHub Pages 仓库根（清单在仓库根，没有 clawdao/ 这一层）"
+      "末位兜底必须是 GitHub Pages 仓库根（清单在仓库根，没有 clawdao/ 这一层）"
     );
   });
 
@@ -123,18 +129,25 @@ describe("自动更新配置自洽性", () => {
       qiniu.startsWith("https://s3.limschain.com/"),
       `主镜像必须挂在绑定域名 s3.limschain.com 上：${qiniu}`
     );
-    // 备镜像：GH Pages 的清单在**仓库根** ⇒ 基址后面不能再带 `/clawdao` 段
+    // ⚠️ 反过来：s3.ddn.net 是 path-style ⇒ 公共地址**必须带桶名**，
+    //   少了 `/ddn-hub` 就拼不出对象地址。
+    assert.ok(
+      mirrors[1].startsWith("https://s3.ddn.net/ddn-hub/"),
+      `s3.ddn.net 是 path-style，公共地址必须带桶名：${mirrors[1]}`
+    );
+    // 末位兜底：GH Pages 的清单在**仓库根** ⇒ 基址后面不能再带 `/clawdao` 段
     //   （publish-clawdao-releases.mjs 只写 `<repo-root>/latest-<target>.json`；
     //     注意 `clawdao-releases` 是仓库名，不是 key 前缀）
-    const pages = mirrors[1];
+    const pages = mirrors[2];
     assert.ok(
       pages.startsWith("https://clawdao.github.io/clawdao-releases") &&
         !/\/clawdao(\/|$)/.test(pages.replace("https://clawdao.github.io/clawdao-releases", "")),
-      `GH Pages 备镜像必须是仓库根基址（不能多出 /clawdao）：${pages}`
+      `GH Pages 末位兜底必须是仓库根基址（不能多出 /clawdao）：${pages}`
     );
-    // 端点清单只允许这两个镜像（白名单）：自建 MinIO 已下线，不能再混进来
+    // 端点清单只允许这三个镜像（白名单）：防止已下线的镜像或拼写错误混进来
     const allowed = new Set([
       "https://s3.limschain.com/clawdao",
+      "https://s3.ddn.net/ddn-hub/clawdao",
       "https://clawdao.github.io/clawdao-releases",
     ]);
     for (const m of mirrors) {

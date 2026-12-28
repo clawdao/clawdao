@@ -30,14 +30,17 @@
  *     清单在**仓库根**（`latest-<target>-<arch>.json`），产物在 `bundles/<version>/`
  *     ⇒ 没有 `clawdao/` 这一层（由 publish-clawdao-releases.mjs 带 `--promote` 写入）。
  *
- * The two mirrors we ship by default:
+ * ⭐ 2026-12-28：默认清单 = **主 + 第一备选 + 末位兜底**（顺序 = 尝试顺序）：
  *
- *   Mirror 1 (primary):  S3 limschain.com（七牛云绑定域名）—
- *                        `https://s3.limschain.com/clawdao/...`
- *                        桶 `ddn-hub` + 前缀 `clawdao/`（**桶名不体现在公共 URL 里**）。
- *   Mirror 2 (fallback): GitHub Pages（`clawdao/clawdao-releases` 仓库）—
- *                        `https://clawdao.github.io/clawdao-releases/latest-<target>-<arch>.json`
- *                        产物地址在清单里指向 `.../bundles/<version>/<file>`。
+ *   Mirror 1 (primary):        S3 limschain.com（七牛云绑定域名）—
+ *                               `https://s3.limschain.com/clawdao/...`
+ *                               桶 `ddn-hub` + 前缀 `clawdao/`（**桶名不体现在公共 URL 里**）。
+ *   Mirror 2 (first fallback): S3 ddn.net（自建 MinIO，仍在用）—
+ *                               `https://s3.ddn.net/ddn-hub/clawdao/...`
+ *                               path-style：**公共地址里有桶名**，与七牛云形态不同。
+ *   Mirror 3 (last resort):    GitHub Pages（`clawdao/clawdao-releases` 仓库）—
+ *                               `https://clawdao.github.io/clawdao-releases/latest-<target>-<arch>.json`
+ *                               产物地址在清单里指向 `.../bundles/<version>/<file>`。
  *
  * ## Env var format
  *
@@ -97,11 +100,14 @@
  *
  * ## Defaults (when env not set)
  *
- *   [https://s3.limschain.com/clawdao, https://clawdao.github.io/clawdao-releases]
+ *   [https://s3.limschain.com/clawdao,
+ *    https://s3.ddn.net/ddn-hub/clawdao,
+ *    https://clawdao.github.io/clawdao-releases]
  *
- *   ⚠️ 2026-11-13：**主 = 七牛云（绑定域名）**，**备 = GitHub Pages**。
- *     两个值的路径形态不同：七牛云是 `/<prefix>`；GH Pages 清单在仓库根、
- *     没有 `clawdao/` 这一层。
+ *   ⚠️ 2026-12-28：**主 = 七牛云（绑定域名）**，**第一备选 = s3.ddn.net**（自建 MinIO，
+ *     仍在用；公共地址是 path-style，带桶名），**末位兜底 = GitHub Pages**。
+ *     两个 S3 的路径形态不同：七牛云是 `/<prefix>`；ddn.net 是 `/<bucket>/<prefix>`；
+ *     GH Pages 清单在仓库根、没有 `clawdao/` 这一层。
  *     仓库里提交的 `.env.production` 也显式写了同一组 ⇒ 零配置与有配置一致。
  *
  * Usage:
@@ -136,11 +142,14 @@ const LEGACY_BASE_URL_KEY = "CLAWDAO_UPDATE_BASE_URL";
  * GitHub Pages pairing without needing any .env config. Override by
  * setting CLAWDAO_UPDATE_MIRRORS in your .env.
  *
- * ⚠️ 2026-11-13 —— 默认值按**「主 = 七牛云、备 = GitHub Pages」**排：
+ * ⚠️ 2026-12-28 —— 默认值按**「主 = 七牛云、第一备选 = s3.ddn.net、末位兜底 = GitHub Pages」**排：
  *   主 = s3.limschain.com/clawdao
  *        （七牛云绑定域名 ⇒ **桶名不在路径里**；
  *          `s3.limschain.com/ddn-hub/...` 永远 404 —— 实测）
- *   备 = clawdao.github.io/clawdao-releases
+ *   第一备选 = s3.ddn.net/ddn-hub/clawdao
+ *        （自建 MinIO，仍在用；path-style ⇒ 公共地址**带桶名**。
+ *          两个 S3 镜像内容相同 ⇒ 任一可用即可更新）
+ *   末位兜底 = clawdao.github.io/clawdao-releases
  *        （GitHub Pages，独立基础设施；清单在仓库根
  *          `latest-<target>-<arch>.json`，由 publish-clawdao-releases.mjs
  *          带 `--promote` 时写入）
@@ -154,6 +163,7 @@ const LEGACY_BASE_URL_KEY = "CLAWDAO_UPDATE_BASE_URL";
  */
 const DEFAULT_MIRRORS = [
   "https://s3.limschain.com/clawdao",
+  "https://s3.ddn.net/ddn-hub/clawdao",
   "https://clawdao.github.io/clawdao-releases",
 ];
 
