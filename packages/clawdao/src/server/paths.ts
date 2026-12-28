@@ -33,6 +33,7 @@ import {
   renameSync, rmSync, statSync,
   symlinkSync, unlinkSync, writeFileSync } from 'fs';
 import { resolve as resolvePath, join as joinPath, dirname as dirnamePath } from 'path';
+import type { Dirent } from 'fs';
 import { homedir } from 'os';
 // 主库同样用 `node:sqlite`（见 `db.ts`）；这里是给 WKWebView 的 LocalStorage 库做行合并。
 import { DatabaseSync } from 'node:sqlite';
@@ -441,11 +442,10 @@ export function rewriteLegacyAppDataPaths(opts: {
     return result;
   }
   // 只有以「旧目录 + 分隔符」开头才算指向旧目录里的东西，避免 `…/net.ddn.clawdao-other` 被误伤。
-  const legacyPrefix = withTrailingSlash(legacyDir);
-  const targetPrefix = withTrailingSlash(targetDir);
+  // ⭐ 比较时不区分分隔符（Windows 上写进配置的路径是反斜杠，见 createLegacyPathRewriter）。
+  const rewriter = createLegacyPathRewriter(legacyDir, targetDir);
   /** 把「旧目录下的路径」换成新目录下的同一路径；不是就不动。 */
-  const remap = (p: string): string | null =>
-    p.startsWith(legacyPrefix) ? targetPrefix + p.slice(legacyPrefix.length) : null;
+  const remap = rewriter.remap;
 
   // ① 顶层的 Tauri Store（`store.bin` 等，JSON 文本）。
   try {
@@ -454,7 +454,7 @@ export function rewriteLegacyAppDataPaths(opts: {
       const file = joinPath(targetDir, name);
       const stat = statSync(file);
       if (!stat.isFile() || stat.size > LEGACY_PATH_REWRITE_MAX_FILE_BYTES) continue;
-      if (rewriteTextFile(file, legacyPrefix, rewriteJsonPaths(remap))) result.storeFiles += 1;
+      if (rewriteTextFile(file, rewriter.contains, rewriteJsonPaths(remap))) result.storeFiles += 1;
     }
   } catch {
     /* 读不到就跳过 */
@@ -463,7 +463,7 @@ export function rewriteLegacyAppDataPaths(opts: {
   // ② ③ 运行时目录树里的符号链接与脚本首行（不跟随链接、不进 node_modules）。
   const walk = (dir: string, depth: number): void => {
     if (depth > 12) return;
-    let entries: ReturnType<typeof readdirSync<{ name: string }>>;
+    let entries: Dirent[];
     try {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch {
@@ -482,7 +482,7 @@ export function rewriteLegacyAppDataPaths(opts: {
         } else if (entry.isDirectory()) {
           walk(full, depth + 1);
         } else if (entry.isFile() && statSync(full).size <= 1024 * 1024) {
-          if (rewriteTextFile(full, legacyPrefix, rewriteScript(remap))) result.scripts += 1;
+          if (rewriteTextFile(full, rewriter.contains, rewriteScript(remap))) result.scripts += 1;
         }
       } catch {
         /* 改不了就保持原样 */
@@ -499,8 +499,36 @@ export function rewriteLegacyAppDataPaths(opts: {
   return result;
 }
 
-function withTrailingSlash(dir: string): string {
-  return dir.endsWith('/') ? dir : `${dir}/`;
+/**
+ * 「旧目录下的路径」→「新目录下的同一路径」的改写器。
+ *
+ * ⭐ 比较时**不区分分隔符**（`\` 与 `/` 视为相同）：Windows 上写进配置的路径多半是反斜杠
+ * （`C:\…\net.ddn.clawdao\models`），同一个目录还可能混用两种写法；只认 `/` 结尾的前缀匹配不上
+ * 它们 ⇒ 那里的旧路径改写就成了空操作（升级后本地模型路径仍指向旧目录名）。
+ * 改写结果的**尾巴沿用原写法**。macOS / Linux 的路径里不会出现反斜杠 ⇒ 行为与只认 `/` 时一致。
+ * 与 Rust 侧 `LegacyPathRewriter` 同规则。
+ */
+function createLegacyPathRewriter(legacyDir: string, targetDir: string): {
+  /** 文本里是否提到了旧目录（改写前的快速筛选）。 */
+  contains: (text: string) => boolean;
+  /** 把「旧目录下的路径」换成新目录下的同一路径；不是就不动。 */
+  remap: (p: string) => string | null;
+} {
+  const legacyPrefix = `${legacyDir.replace(/[\\/]+$/, '').replace(/\\/g, '/')}/`;
+  const target = targetDir.replace(/[\\/]+$/, '');
+  const targetForward = target.replace(/\\/g, '/');
+  return {
+    // 把**连续的反斜杠**整体当作一个分隔符：Store 是 JSON 文本，里面的反斜杠是成对转义的
+    // （`"localPath":"C:\\Users\\…\\net.ddn.clawdao\\models"`），逐个替换会变成 `C://Users//…` 而匹配不上。
+    contains: (text) => text.replace(/\\+/g, '/').includes(legacyPrefix),
+    remap: (p) => {
+      // `\` → `/` 是 1:1 替换 ⇒ 下标对得上，尾巴直接从原字符串里切。
+      if (!p.replace(/\\/g, '/').startsWith(legacyPrefix)) return null;
+      const rest = p.slice(legacyPrefix.length);
+      // 原路径里紧跟旧目录的那个分隔符（`rest` 不含它）⇒ 新目录沿用同一种写法。
+      return p[p.length - rest.length - 1] === '\\' ? `${target}\\${rest}` : `${targetForward}/${rest}`;
+    },
+  };
 }
 
 /**
@@ -565,10 +593,14 @@ function rewriteScript(remap: (p: string) => string | null): (text: string) => s
   };
 }
 
-/** 用 `transform` 改写文本文件；内容没变就不落盘。返回是否真的写了。 */
-function rewriteTextFile(file: string, needle: string, transform: (text: string) => string): boolean {
+/** 用 `transform` 改写文本文件；`contains` 判定内容里没有旧目录、或改完没变化就不落盘。返回是否真的写了。 */
+function rewriteTextFile(
+  file: string,
+  contains: (text: string) => boolean,
+  transform: (text: string) => string,
+): boolean {
   const before = readFileSync(file, 'utf8');
-  if (!before.includes(needle)) return false;
+  if (!contains(before)) return false;
   const after = transform(before);
   if (after === before) return false;
   writeFileSync(file, after, { mode: statSync(file).mode });

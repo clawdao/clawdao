@@ -425,19 +425,75 @@ fn migrate_sibling(legacy: &Path, target: &Path, label: &str) -> String {
 /// 单个文件读进内存改写的上限（模型权重等大文件里没有要改的路径配置）。
 const LEGACY_PATH_REWRITE_MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
-fn with_trailing_slash(dir: &Path) -> String {
-    let s = dir.to_string_lossy();
-    if s.ends_with('/') {
-        s.into_owned()
-    } else {
-        format!("{s}/")
-    }
+/// 「旧目录下的路径」→「新目录下的同一路径」的改写器。
+///
+/// ⭐ 比较时**不区分分隔符**（`\` 与 `/` 视为相同）：Windows 上写进配置的路径多半是反斜杠
+/// （`C:\…\net.ddn.clawdao\models`），同一个目录还可能混用两种写法；按 `PathBuf` 拼出来再
+/// 补 `/` 的前缀匹配不上它们 ⇒ 只认 `/` 时那里的旧路径改写就是空操作（升级后本地模型路径
+/// 仍指向旧目录名）。改写结果的**尾巴沿用原分隔符**。macOS / Linux 的路径里不会出现反斜杠
+/// ⇒ 行为与只认 `/` 时一致。与 sidecar `createLegacyPathRewriter()` 同规则。
+struct LegacyPathRewriter {
+    /// 旧目录 + `/`（比较用，已把 `\` 归一成 `/`）。
+    legacy_prefix: String,
+    /// 新目录（保留本机分隔符；原路径用反斜杠时用它）。
+    target: String,
+    /// 新目录的正斜杠写法（原路径用正斜杠时用它；非 Windows 上与 `target` 相同）。
+    target_forward: String,
 }
 
-/// 把「旧目录下的路径」换成新目录下的同一路径；不是就不动。
-fn remap_legacy_path(legacy_prefix: &str, target_prefix: &str, p: &str) -> Option<String> {
-    p.starts_with(legacy_prefix)
-        .then(|| format!("{}{}", target_prefix, &p[legacy_prefix.len()..]))
+impl LegacyPathRewriter {
+    fn new(legacy_dir: &Path, target_dir: &Path) -> Self {
+        let trim = |dir: &Path| {
+            dir.to_string_lossy()
+                .trim_end_matches(['/', '\\'])
+                .to_string()
+        };
+        let target = trim(target_dir);
+        Self {
+            legacy_prefix: format!("{}/", trim(legacy_dir).replace('\\', "/")),
+            target_forward: target.replace('\\', "/"),
+            target,
+        }
+    }
+
+    /// 文本里是否提到了旧目录（改写前的快速筛选）。
+    ///
+    /// 把**连续的反斜杠**整体当作一个分隔符：Store 是 JSON 文本，里面的反斜杠是成对转义的
+    /// （`"C:\\Users\\…\\net.ddn.clawdao\\models"`），逐个替换会变成 `C://Users//…` 而匹配不上。
+    fn contains(&self, text: &str) -> bool {
+        let mut normalized = String::with_capacity(text.len());
+        let mut in_backslash_run = false;
+        for ch in text.chars() {
+            if ch == '\\' {
+                if !in_backslash_run {
+                    normalized.push('/');
+                }
+                in_backslash_run = true;
+            } else {
+                in_backslash_run = false;
+                normalized.push(ch);
+            }
+        }
+        normalized.contains(&self.legacy_prefix)
+    }
+
+    /// 路径 `p` 去掉旧目录前缀后的尾巴（沿用 `p` 原来的写法）；不在旧目录下 ⇒ `None`。
+    fn rest<'a>(&self, p: &'a str) -> Option<&'a str> {
+        // `\` → `/` 是 1:1 替换 ⇒ 下标对得上，尾巴直接从原字符串里切。
+        p.replace('\\', "/")
+            .starts_with(&self.legacy_prefix)
+            .then(|| &p[self.legacy_prefix.len()..])
+    }
+
+    /// 把「旧目录下的路径」换成新目录下的同一路径；不是就不动。
+    fn remap(&self, p: &str) -> Option<String> {
+        let rest = self.rest(p)?;
+        // 原路径里紧跟旧目录的那个分隔符（`rest` 不含它）⇒ 新目录沿用同一种写法。
+        match p.as_bytes()[p.len() - rest.len() - 1] {
+            b'\\' => Some(format!("{}\\{rest}", self.target)),
+            _ => Some(format!("{}/{rest}", self.target_forward)),
+        }
+    }
 }
 
 /// 返回给启动日志看的一行摘要。
@@ -458,9 +514,8 @@ fn try_rewrite_legacy_app_data_paths(
     if legacy_dir == target_dir || !target_dir.is_dir() {
         return Ok((0, 0, 0));
     }
-    let legacy_prefix = with_trailing_slash(legacy_dir);
-    let target_prefix = with_trailing_slash(target_dir);
-    let remap = |p: &str| remap_legacy_path(&legacy_prefix, &target_prefix, p);
+    let rewriter = LegacyPathRewriter::new(legacy_dir, target_dir);
+    let remap = |p: &str| rewriter.remap(p);
 
     // ① 顶层 Tauri Store（JSON）：只改「本身就是一个旧目录下路径」的字符串值。
     let mut stores = 0usize;
@@ -479,7 +534,7 @@ fn try_rewrite_legacy_app_data_paths(
         let Ok(before) = fs::read_to_string(&path) else {
             continue;
         };
-        if !before.contains(&legacy_prefix) {
+        if !rewriter.contains(&before) {
             continue;
         }
         let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&before) else {
@@ -496,7 +551,7 @@ fn try_rewrite_legacy_app_data_paths(
     walk_runtime_dir(
         &target_dir.join("runtimes"),
         0,
-        &legacy_prefix,
+        &rewriter,
         &remap,
         &mut counters,
     )?;
@@ -525,7 +580,7 @@ fn rewrite_json_paths<F: Fn(&str) -> Option<String>>(
 fn walk_runtime_dir<F: Fn(&str) -> Option<String>>(
     dir: &Path,
     depth: usize,
-    legacy_prefix: &str,
+    rewriter: &LegacyPathRewriter,
     remap: &F,
     counters: &mut (usize, usize, usize),
 ) -> io::Result<()> {
@@ -568,12 +623,12 @@ fn walk_runtime_dir<F: Fn(&str) -> Option<String>>(
                 let _ = remapped;
             }
         } else if meta.file_type().is_dir() {
-            walk_runtime_dir(&path, depth + 1, legacy_prefix, remap, counters)?;
+            walk_runtime_dir(&path, depth + 1, rewriter, remap, counters)?;
         } else if meta.file_type().is_file() && meta.len() <= 1024 * 1024 {
             let Ok(before) = fs::read_to_string(&path) else {
                 continue;
             };
-            let Some(after) = rewrite_script(&before, legacy_prefix, remap) else {
+            let Some(after) = rewrite_script(&before, rewriter, remap) else {
                 continue;
             };
             if fs::write(&path, after).is_ok() {
@@ -590,11 +645,11 @@ fn walk_runtime_dir<F: Fn(&str) -> Option<String>>(
 /// `'''exec' "<旧目录>/…/python3.12" "$0" "$@"`。无需改动 / 不是脚本 ⇒ `None`。
 fn rewrite_script<F: Fn(&str) -> Option<String>>(
     text: &str,
-    legacy_prefix: &str,
+    rewriter: &LegacyPathRewriter,
     remap: &F,
 ) -> Option<String> {
     let rest = text.strip_prefix("#!")?;
-    if !rest.contains(legacy_prefix) {
+    if !rewriter.contains(rest) {
         return None;
     }
     let eol = rest.find('\n');
@@ -801,6 +856,69 @@ mod tests {
         assert_eq!(locs[0].target, root.join("Local").join(CLAWDAO_BUNDLE_ID));
         // Linux 没有以 bundle id 命名的其它位置。
         assert!(sibling_locations("linux", &home, &env).is_empty());
+    }
+
+    /// Windows 形态：存进配置的路径是反斜杠（或与正斜杠混用）⇒ 同样改到新目录，尾巴沿用原分隔符。
+    /// （纯字符串函数，不碰文件系统 ⇒ 在 macOS 上也能验证 Windows 的写法。）
+    #[test]
+    fn rewrite_accepts_backslash_paths_as_stored_on_windows() {
+        let legacy = PathBuf::from(r"C:\Users\u\AppData\Roaming\net.ddn.clawdao");
+        let target = PathBuf::from(r"C:\Users\u\AppData\Roaming\net.clawdao");
+        let rewriter = LegacyPathRewriter::new(&legacy, &target);
+
+        assert_eq!(
+            rewriter
+                .remap(r"C:\Users\u\AppData\Roaming\net.ddn.clawdao\models\stt")
+                .as_deref(),
+            Some(r"C:\Users\u\AppData\Roaming\net.clawdao\models\stt")
+        );
+        // 目录用反斜杠、存入的路径用正斜杠（混用）⇒ 也认，结果沿用正斜杠。
+        assert_eq!(
+            rewriter
+                .remap("C:/Users/u/AppData/Roaming/net.ddn.clawdao/models/stt")
+                .as_deref(),
+            Some("C:/Users/u/AppData/Roaming/net.clawdao/models/stt")
+        );
+        // 混在同一条路径里：新目录后面沿用的是**原路径里紧跟旧目录的那个分隔符**（这里是 `/`，
+        // 于是整条都按正斜杠写）。
+        assert_eq!(
+            rewriter
+                .remap(r"C:\Users\u\AppData\Roaming\net.ddn.clawdao/models\stt")
+                .as_deref(),
+            Some("C:/Users/u/AppData/Roaming/net.clawdao/models\\stt")
+        );
+        // `…net.ddn.clawdao-other` 不是旧目录下的东西 ⇒ 不动。
+        assert_eq!(
+            rewriter.remap(r"C:\Users\u\AppData\Roaming\net.ddn.clawdao-other\x"),
+            None
+        );
+        assert!(rewriter
+            .contains(r#""localPath":"C:\\Users\\u\\AppData\\Roaming\\net.ddn.clawdao\\models""#));
+
+        let script = rewrite_script(
+            "#!C:\\Users\\u\\AppData\\Roaming\\net.ddn.clawdao\\runtimes\\stt\\venv\\Scripts\\python.exe\n",
+            &rewriter,
+            &|p| rewriter.remap(p),
+        )
+        .unwrap();
+        assert_eq!(
+            script,
+            "#!C:\\Users\\u\\AppData\\Roaming\\net.clawdao\\runtimes\\stt\\venv\\Scripts\\python.exe\n"
+        );
+        // 非 Windows 的目录：行为与只认 `/` 时一致。
+        let unix = LegacyPathRewriter::new(
+            Path::new("/Users/u/Library/Application Support/net.ddn.clawdao"),
+            Path::new("/Users/u/Library/Application Support/net.clawdao"),
+        );
+        assert_eq!(
+            unix.remap("/Users/u/Library/Application Support/net.ddn.clawdao/models")
+                .as_deref(),
+            Some("/Users/u/Library/Application Support/net.clawdao/models")
+        );
+        assert_eq!(
+            unix.remap("/Users/u/Library/Application Support/net.ddn.clawdao-other/models"),
+            None
+        );
     }
 
     /// 现场搭一个「已被早期构建搬过目录」的新目录：Store 里带旧路径、悬空符号链接、首行写死旧解释器的脚本。

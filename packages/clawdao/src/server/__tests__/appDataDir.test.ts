@@ -466,6 +466,43 @@ describe('⭐ 搬目录后，配置里写死的绝对路径 / 符号链接 / 脚
     }
   });
 
+  test('⭐ Windows 形态：配置里的路径用反斜杠分隔 ⇒ 同样改到新目录，分隔符原样保留', () => {
+    // Windows 上 `%APPDATA%` 拼出来、存进 Store 的路径是 `C:\…\net.ddn.clawdao\models`。
+    // 只认 `/` 结尾的前缀匹配不上它 ⇒ 升级后本地模型路径仍指向旧目录名。
+    // 这里在 macOS 上用真实临时目录复现：目录前缀是真的，后面的分隔符用反斜杠。
+    const root = mkdtempSync(join(tmpdir(), 'clawdao-legacy-paths-win-'));
+    try {
+      const legacyDir = join(root, 'net.ddn.clawdao');
+      const targetDir = join(root, 'net.clawdao');
+      mkdirSync(targetDir, { recursive: true });
+      const stored = `${legacyDir}\\models\\stt`;
+      const sibling = `${legacyDir}-other\\models`;
+      writeFileSync(
+        join(targetDir, 'store.bin'),
+        JSON.stringify({ models: [{ localPath: stored }, { localPath: sibling }] }),
+      );
+      const script = join(targetDir, 'runtimes', 'stt', 'venv', 'Scripts');
+      mkdirSync(script, { recursive: true });
+      writeFileSync(join(script, 'pip.exe.shim'), `#!${legacyDir}\\runtimes\\stt\\venv\\Scripts\\python.exe\n`);
+
+      const r = rewriteLegacyAppDataPaths({ legacyDir, targetDir });
+
+      expect(r.storeFiles).toBe(1);
+      expect(r.scripts).toBe(1);
+      const store = JSON.parse(readFileSync(join(targetDir, 'store.bin'), 'utf8'));
+      expect(store.models[0].localPath).toBe(`${targetDir}\\models\\stt`);
+      // `…net.ddn.clawdao-other` 不是旧目录下的东西 ⇒ 不动。
+      expect(store.models[1].localPath).toBe(sibling);
+      expect(readFileSync(join(script, 'pip.exe.shim'), 'utf8')).toBe(
+        `#!${targetDir}\\runtimes\\stt\\venv\\Scripts\\python.exe\n`,
+      );
+      // 幂等：再跑一次没有东西可改。
+      expect(rewriteLegacyAppDataPaths({ legacyDir, targetDir }).storeFiles).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('已被早期构建迁过的机器：主标记存在 ⇒ 仍按内容补齐，且幂等', () => {
     const root = mkdtempSync(join(tmpdir(), 'clawdao-legacy-repair-'));
     try {
