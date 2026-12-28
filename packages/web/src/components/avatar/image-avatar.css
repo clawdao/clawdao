@@ -1,0 +1,146 @@
+/*
+ * image-avatar.css — v1.0.40「图片形象」（2D 照片数字人）的状态动效。
+ *
+ * 纯 CSS 动画，按 turn.state 切换（见 ImageAvatar.tsx）：
+ *   LISTENING    轻微呼吸 + 呼吸光环（像在听你说话）
+ *   SPEAKING     说话起伏 + 高频光环（最显眼）
+ *   PROCESSING   缓慢呼吸（思考中，不抢戏）
+ *   TRANSCRIBING 识别中节奏的呼吸
+ *
+ * 只动 transform / opacity（不触发布局），舞台里几十毫秒一帧也稳。
+ */
+
+.ia-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 照片本身：contain 完整露出人脸，不要裁掉头顶/下巴 */
+.ia-photo {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: center bottom;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* 背后的光环：只在有"回合"时出现 */
+.ia-halo {
+  position: absolute;
+  inset: 6%;
+  border-radius: 24px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 60%,
+    rgba(99, 102, 241, 0.42) 0%,
+    rgba(99, 102, 241, 0.18) 42%,
+    rgba(99, 102, 241, 0) 72%);
+  filter: blur(8px);
+  transition: opacity 0.25s ease;
+}
+
+/* ─── 各状态 ─────────────────────────────────────────────── */
+
+/* 聆听：绿色光环 + 轻微呼吸 */
+.ia-stage[data-avatar-state='LISTENING'] .ia-photo {
+  animation: ia-breathe 2s ease-in-out infinite;
+}
+.ia-stage[data-avatar-state='LISTENING'] .ia-halo {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 60%,
+    rgba(34, 197, 94, 0.4) 0%,
+    rgba(34, 197, 94, 0.16) 42%,
+    rgba(34, 197, 94, 0) 72%);
+  animation: ia-halo-pulse 1.8s ease-in-out infinite;
+}
+
+/* 说话：明显起伏 + 蓝色光环快脉冲 */
+.ia-stage[data-avatar-state='SPEAKING'] .ia-photo {
+  animation: ia-talk 0.62s ease-in-out infinite alternate;
+}
+.ia-stage[data-avatar-state='SPEAKING'] .ia-halo {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 60%,
+    rgba(59, 130, 246, 0.5) 0%,
+    rgba(59, 130, 246, 0.2) 45%,
+    rgba(59, 130, 246, 0) 74%);
+  animation: ia-halo-pulse 0.9s ease-in-out infinite;
+}
+
+/* 处理中：极缓呼吸（不抢戏） */
+.ia-stage[data-avatar-state='PROCESSING'] .ia-photo {
+  animation: ia-breathe 3s ease-in-out infinite;
+}
+.ia-stage[data-avatar-state='PROCESSING'] .ia-halo {
+  opacity: 0.8;
+  background: radial-gradient(circle at 50% 60%,
+    rgba(234, 179, 8, 0.34) 0%,
+    rgba(234, 179, 8, 0.14) 42%,
+    rgba(234, 179, 8, 0) 72%);
+  animation: ia-halo-pulse 2.6s ease-in-out infinite;
+}
+
+/* 识别中：紫色光环，节奏介于聆听与处理之间 */
+.ia-stage[data-avatar-state='TRANSCRIBING'] .ia-photo {
+  animation: ia-breathe 1.4s ease-in-out infinite;
+}
+.ia-stage[data-avatar-state='TRANSCRIBING'] .ia-halo {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 60%,
+    rgba(168, 85, 247, 0.42) 0%,
+    rgba(168, 85, 247, 0.16) 42%,
+    rgba(168, 85, 247, 0) 72%);
+  animation: ia-halo-pulse 1.3s ease-in-out infinite;
+}
+
+/* ─── 关键帧 ─────────────────────────────────────────────── */
+
+@keyframes ia-breathe {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-5px) scale(1.012);
+  }
+}
+
+@keyframes ia-talk {
+  from {
+    transform: translateY(0) scale(1);
+  }
+  to {
+    transform: translateY(-4px) scale(1.028);
+  }
+}
+
+@keyframes ia-halo-pulse {
+  0%, 100% {
+    transform: scale(0.99);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+/* 空状态（没配照片时的占位） */
+.ia-empty {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--claude-text-secondary, #9ca3af);
+  font-size: 13px;
+}

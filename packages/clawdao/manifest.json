@@ -1,0 +1,548 @@
+{
+  "name": "agent-server",
+  "version": "1.0.0",
+  "description": "ClawDao's single embedded Bun service. Hosts the Pi Agent runtime in-process and exposes CEO/Employee prompt, sessions, MCP tools, memory cron, and script endpoints over Hono.",
+  "runtime": "bun",
+  "entry": "bin/launcher.js",
+  "tsEntry": "src/server/launcher.ts",
+  "platforms": {
+    "darwin": {
+      "bin": "bin/bun",
+      "arch": {
+        "aarch64": "bin/bun",
+        "x86_64": "bin/bun"
+      }
+    },
+    "linux": {
+      "bin": "bin/bun",
+      "arch": {
+        "aarch64": "bin/bun",
+        "x86_64": "bin/bun"
+      }
+    },
+    "win32": {
+      "bin": "bin/bun.exe",
+      "arch": {
+        "aarch64": "bin/bun.exe",
+        "x86_64": "bin/bun.exe"
+      }
+    }
+  },
+  "runtimes": [
+    {
+      "name": "bun",
+      "version": "1.4.2",
+      "bin": {
+        "darwin": "bin/bun",
+        "linux": "bin/bun",
+        "win32": "bin/bun.exe"
+      }
+    },
+    {
+      "name": "python",
+      "version": "3.12.7",
+      "bin": {
+        "darwin": "bin/python3.12",
+        "linux": "bin/python3.12",
+        "win32": "bin/python.exe"
+      }
+    }
+  ],
+  "env": {
+    "PORT": "5291",
+    "HOSTNAME": "127.0.0.1",
+    "PI_AUTH_PATH": "${HOME}/.clawdao/auth.json",
+    "PI_MODELS_PATH": "${HOME}/.clawdao/models.json"
+  },
+  "healthcheck": {
+    "method": "GET",
+    "path": "/api/health",
+    "timeoutMs": 15000
+  },
+  "ports": {
+    "default": 5291,
+    "dev": 5292,
+    "env": "PORT"
+  },
+  "lifecycle": {
+    "autoStart": true,
+    "restartOnCrash": true,
+    "gracefulShutdownMs": 3000
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/active-sessions",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/active-sessions",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/active-sessions/finish",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/approval/:id",
+      "auth": true,
+      "purpose": "resolve a pending approval-gate decision from the renderer"
+    },
+    {
+      "method": "POST",
+      "path": "/api/approval/always-approve",
+      "auth": true,
+      "purpose": "toggle the per-session 🔓 always-approve switch so it takes effect mid-turn (fix-31)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/approval/gate",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ask-user-question/answer",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ask-user-question/pending",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/delete/:provider",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/get/:provider",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/list",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/reload",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/set",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cancel",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/get/:id",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/pending",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/register",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/status",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/unregister/:id",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/update",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/desktop-command/result",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dispatches/active",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/employee/:id/exec-steps",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/employee/:id/prompt",
+      "auth": true,
+      "purpose": "drive an employee session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/employee/:id/tools",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ffmpeg/convert",
+      "auth": true,
+      "purpose": "ffmpeg 转码（参数白名单）—— plan 076 S1.10 从 toolbox 迁入"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ffmpeg/probe",
+      "auth": true,
+      "purpose": "ffmpeg 元信息探测 —— plan 076 S1.10 从 toolbox 迁入"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "auth": false,
+      "purpose": "liveness probe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/llm/chat",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/llm/providers",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/logs",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/logs/path",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp/env",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp/reload",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mcp/tools",
+      "auth": true,
+      "purpose": "enumerate MCP tools"
+    },
+    {
+      "method": "GET",
+      "path": "/api/memory/cron/list",
+      "auth": true,
+      "purpose": "list memory crons"
+    },
+    {
+      "method": "GET",
+      "path": "/api/memory/cron/pending",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/memory/cron/run",
+      "auth": true,
+      "purpose": "trigger a memory cron"
+    },
+    {
+      "method": "GET",
+      "path": "/api/preview/:token/*",
+      "auth": false,
+      "purpose": "以能力令牌提供本地 HTML 产物预览（独立源 + 自带宽松 CSP，供 iframe 加载）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/preview/session",
+      "auth": true,
+      "purpose": "签发 30 分钟、只对一个 root 有效的预览令牌（已鉴权调用）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/inspect",
+      "auth": true,
+      "purpose": "build ProjectMeta for an arbitrary project directory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/list",
+      "auth": true,
+      "purpose": "enumerate user projects under <clawdaoHome>/projects/"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/run",
+      "auth": true,
+      "purpose": "spawn a user project under a bundled runtime"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/stop",
+      "auth": true,
+      "purpose": "stop a previously spawned project by pid"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/terminal",
+      "auth": true,
+      "purpose": "open a system terminal at a project directory"
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/sync",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/proxy/fetch",
+      "auth": true,
+      "purpose": "通用 HTTP 代理（返回文本）—— plan 076 S1.10 从 toolbox 迁入"
+    },
+    {
+      "method": "POST",
+      "path": "/api/proxy/fetch-binary",
+      "auth": true,
+      "purpose": "通用 HTTP 代理（返回 base64 字节）—— plan 076 S1.10 从 toolbox 迁入（**原端点无鉴权，迁入后受 authMiddleware 保护 ⇒ 安全收紧**）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/runtimes",
+      "auth": true,
+      "purpose": "list bundled runtimes (Bun + Python) for the Settings/Apps UI"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sandbox/container/ensure",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sandbox/exec",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sandbox/image/build",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sandbox/status",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/scripts/list",
+      "auth": true,
+      "purpose": "list registered scripts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/scripts/run",
+      "auth": true,
+      "purpose": "invoke a registered script by name"
+    },
+    {
+      "method": "POST",
+      "path": "/api/select-org/answer",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/session",
+      "auth": false,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions",
+      "auth": true,
+      "purpose": "list active sessions"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/sessions/:key",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/:key/archives",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/:key/branch",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/clone",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/compact",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/compact-now",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/custom-message",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/:key/entries",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/:key/export",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/fork",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/messages",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/model",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/:key/model",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/name",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/project",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/:key/share",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/:key/token-count",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/:key/tree",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sse/:topic",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tauri/:cmd",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tauri/commands",
+      "auth": true,
+      "purpose": "（待补：该路由尚无 purpose 说明）"
+    }
+  ]
+}

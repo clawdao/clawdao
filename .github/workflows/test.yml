@@ -1,0 +1,235 @@
+name: Test
+
+# plan 065 Δ261：客户端测试此前**从不在任何 CI 路径上跑**
+# （Δ104 盘点结论；本轮复核 `release.yml` —— 它只在打 tag / 手动触发，
+#   且 6 个 pre-flight + 3 个 build job 里**没有任何一条跑测试**）。
+# ⇒ 本文件只做两件事：跑 `apps/desktop` 的 vitest 全量 + `tsc --noEmit`。
+#
+# ⚠️ **刻意不跑 `yarn test`**（根脚本）：它会先过 `preflight:dev`，
+#   而那一步会 `npm install --no-size` esbuild 并**重建 sidecar bundle**（实测 21s）
+#   —— 那是**构建**关心的事，与「测试是否通过」无关，还会把构建产物差异混进测试门禁。
+#
+# ✅ **Δ268：sidecar 的 `bun:test` 已接进来**（此前它只在下面这段注释里被解释「为什么不跑」）。
+#   它的测试**不在** `apps/desktop` 的 vitest include 范围内（vitest 只收 `src/**`），
+#   所以必须**另起一个 job**，而不是往现有命令里拼。
+#   ⚠️ 358 条测试里有 **71 条（9 个文件）尚未进仓库**（untracked）——
+#     提交时必须 `git add`，否则 CI 上跑的是 287 条而不是 358 条。
+#     这一条**写不成守卫**：CI 跑的是已提交的检出，在那里「未跟踪」恒为空
+#     ⇒ 任何「扫未跟踪文件」的检查一进 CI 就失效（Δ265 的教训）。
+#
+# ⚠️ **无法在本机验证本文件真的会被 GitHub 跑到**（无 CI 执行环境）——
+#   与 Δ256 对 `.gitlab-ci.yml`、Δ261 对本文件客户端 job 的处置同源：
+#   因此配套一个**本地可跑**的接线守卫（`src/__tests__/ciTestWiring.test.ts`）。
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-test:
+    # ⭐ plan 076 S1.3：前端源码搬到 `packages/web/` ⇒ vitest / tsc / 规则检查
+    #   都跟着走；`apps/desktop` 现在只剩 Tauri 壳（Rust + 打包脚本）。
+    name: packages/web — vitest + tsc
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # ⚠️⚠️ plan 065 Δ291：**显式**声明「本次不跑跨仓契约守卫」。
+    #
+    # ── 为什么必须写在这里，而不是让守卫自己静默跳过 ──────────────────────
+    #   `src/services/llm/__tests__/` 下有 4 个守卫要读 ddn-hub 仓
+    #   （错误码锚点 / 报文形状出处 / 放行理由 / 服务端中文文案）。
+    #   GitHub runner 上**没有**那个仓（它原先在自建的私有 GitLab 上，
+    #   ⚠️ 2026-11-03 起该 GitLab 所在内网域名 **已停止服务** ⇒ 那条远端不可达），
+    #   所以这 4 个文件此前是：1 个红（fail-closed 的那个）、2 个**静默通过**
+    #   （`return` 形式，与「真的核过了」在输出里逐字相同）。
+    #   ⇒ 显式设这个变量之后：**0 红**、**11 条 skipped 且进计数**。
+    #   声明写在工作流里 ⇒ 读 CI 配置的人看得见；skip 进计数 ⇒ 读测试输出的人也看得见。
+    #
+    # ── 想去掉它需要什么（实测过的前置条件，不是猜测）──────────────────────
+    #   ① 对端仓远端原为 `ssh://git@git.example.com:30222/ai/ddn-hub.git`
+    #      —— **自建私有 GitLab**，Actions 托管 runner 未必能出网到它；
+    #      ⚠️ 2026-11-03 起 该内网域名整域停止服务 ⇒ 该远端**已不可达**，
+    #      要真跑这条守卫，得先把 ddn-hub 仓镜像到 GitHub 再配 deploy key / token。
+    #   ② 因此需要给仓库配一个 **deploy key / token**（GitHub Secret）。
+    #   上面两件都涉及**密钥与内网可达性**，属基础设施决策，本刀不自行决定。
+    #   改成真跑之后，请把本段 env 与下面那步「大声说出来」一起删掉。
+    env:
+      CLAWDAO_SKIP_CROSS_REPO: '1'
+    steps:
+      # ⭐ 把这件事**在日志里大声说出来**，而不是只靠 skipped 计数：
+      #   只扫测试尾部的人会读到一句「全绿」，而跨仓契约**一条都没跑**。
+      - name: ⚠️ 跨仓契约守卫本次不运行（已显式豁免）
+        run: |
+          echo "╔══════════════════════════════════════════════════════════╗"
+          echo "║ 本次 CI **没有**运行跨仓契约守卫（4 个文件 / 11 条用例）      ║"
+          echo "║ 原因：ddn-hub 是自建私有 GitLab，Actions runner 拿不到它。   ║"
+          echo "║ ⇒ 跨仓错误码 / 出处 / 文案契约本次**未被检查**。             ║"
+          echo "║ 去掉豁免见本文件 env 处的说明。                             ║"
+          echo "╚══════════════════════════════════════════════════════════╝"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Activate Yarn 1.22.22
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+
+      # 只装依赖，**不**跑 postinstall 之外的构建步骤。
+      # ⚠️ `preinstall` 钩子会跑 `check-build-env.mjs`（跨平台守卫）——
+      #   它在 Linux 上是**透传**（只有 Windows 强校验），不会拦。
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Vitest (packages/web)
+        run: yarn workspace @clawdao/web run test
+
+      # ⭐⭐ plan 076：发布出去的 npm 包**必须自带前端** ⇒
+      #   「`npm i -g @clawdao/clawdao` → `clawdao gateway start` → 浏览器可用」
+      #   这条链上，前端是**必需品**（实测：tarball 里没有 web/ ⇒ `GET /` 返回 503
+      #   ⇒ 装完了才发现 gateway 只发 API、浏览器一片白）。
+      #   ⭐ 守卫还会核对「index.html 引用的每个资源都在包里」
+      #   （同类事故：浏览器报 "Failed to fetch dynamically imported module"
+      #    ⇒ 页面壳在、懒加载 chunk 缺 ⇒ 整个功能区白屏）。
+      - name: npm package is self-contained (incl. built frontend)
+        run: |
+          yarn run build:web
+          node scripts/audit/npm-package-self-contained.mjs
+
+      # Tauri 壳自己的构建脚本测试（node --test）—— 以前混在同一个 vitest 里，
+      # 现在两者分属不同 workspace，必须分别跑。
+      - name: Build-script tests (apps/desktop)
+        run: yarn workspace @clawdao/desktop run test
+
+      # plan 065 Δ292：把两条**真能跑**的规则检查接上电。
+      # ⚠️ 它们此前从未被执行过：`lint` 脚本是 `eslint ... && node check-file-length
+      #   && node check-pi-types`，而 eslint **既不是本仓依赖、本仓也从未有过
+      #   eslint 配置文件**（`git log -S'"eslint"'` 与 `--diff-filter=AD` 都为空）
+      #   ⇒ 第一步就 `command not found`，`&&` 后面两条**一次都没跑过**，
+      #     而 CI 里根本没有 lint 步骤。
+      #   其中 `check-file-length` 正是「代码布局要符合规范」那条规则 ——
+      #   真跑会红（7 个既有超长文件，已逐条登记进 .file-length-exempt 并附理由）。
+      # ⇒ 现在拆成独立步骤：**新**超长文件会让这一步红，而既有债是可见的登记项。
+      - name: Rule checks (file-length / pi-types)
+        run: yarn workspace @clawdao/web run lint
+
+      # ⭐ plan 076 W3/W4：前端的命令路由表是**构建期生成**的（数据源 = sidecar
+      #   的命令注册表）⇒ 漂移必须在 CI 上被发现，否则「sidecar 已有、前端还没接」
+      #   会表现为浏览器形态下某条命令**静默不可用**。
+      - name: Gateway command routing table is in sync
+        run: yarn run check:gateway-commands
+
+      # ⭐ plan 076 W3：共享 schema（`packages/clawdao/migrations/*.sql` +
+      #   条件判据）是从 Rust 的 `database/migrations.rs` **抽取**出来的 ⇒
+      #   改了 Rust 那一侧而忘了重生成，两端就会**各自建出不同的库**
+      #   （表现是「桌面能查到、浏览器查不到」这种最难查的 bug）。
+      #   ⇒ 漂移必须在 CI 上被发现。
+      - name: Shared schema is in sync with Rust migrations
+        run: yarn run check:schema
+
+      # ⭐ manifest.json 是**发布出去**的服务描述文件 ⇒ 它的 routes 清单
+      #   必须与 sidecar 实际注册的路由一致（否则读它的人以为只有 1/4 的 API）。
+      - name: Service manifest routes are in sync with the sidecar
+        run: yarn run check:manifest-routes
+
+      # ⭐⭐ plan 076 W3（2026-10-22 加）：功能对账表 —— 297 个前端命令
+      #   **逐条**登记去向，**零个「无去向」**。
+      #   ⭐ 同时守一条不变式：**不许出现「🌐 前端独有能力」** ——
+      #   所有前端命令都来自 `invoke()` 调用点 ⇒ 它们都走 sidecar 注册表，
+      #   「没有 Rust 同名实现」**不代表**「不依赖 Rust」。
+      #   ⭐ 历史教训：这条不变式破了 25 条命令（`template_list` 等），
+      #   它们长期被标成「不依赖 Rust」⇒ 真机却是 **501**（功能是坏的）。
+      - name: Feature reconciliation table has no dangling rows
+        run: yarn run check:reconciliation
+
+      - name: tsc --noEmit (packages/web)
+        run: yarn workspace @clawdao/web exec tsc --noEmit
+
+      # plan 065 Δ295：文档链接检查此前**从未进过任何 workflow**
+      # （`git log --all -S'check:doc-links' -- .github/` 返回空），
+      # 而它是被 209 条断链逼出来的（`7a2421a3`）—— 有价值的闸门没有牙齿。
+      # Δ295 给它加了锚点判定（此前只查相对路径，`#锚` 一律跳过），
+      # 并加了 `scripts/.doc-links-exempt`：既有断链逐文件登记 + 附理由，
+      # 且**不许养僵尸**（某文件断链被修好却不从清单删 ⇒ 这一步会红）。
+      - name: Doc links (relative paths + anchors)
+        run: yarn run check:doc-links
+
+      # plan 065 Δ296：仓里 **7 个 workspace，3 个有 test 脚本，只有 1 个进 CI**。
+      # 实测（Δ296 现场跑，全部绿、合计 < 0.5s）：
+      #   @clawdao/agent-sdk            1 文件 /  5 passing（vitest）
+      #   @clawdao/im-gateway-generic   5 文件 / 85 passing（node --test）
+      #   @clawdao/shared-utils         1 文件 / 26 passing（vitest）
+      # ⇒ **116 个测试此前在 CI 里一次都不跑**，改坏它们不会让任何东西变红。
+      #   与 Δ261（apps/desktop 3382 条）、Δ293（ddn-hub 83%）**完全同族**。
+      # 守卫：`ciTestWiring.test.ts` 的 Δ296 组会核对「每个有 test 的 workspace 都被 CI 提到」。
+      - name: Workspace tests (agent-sdk / im-gateway-generic / shared-utils)
+        run: |
+          yarn workspace @clawdao/agent-sdk run test
+          yarn workspace @clawdao/im-gateway-generic run test
+          yarn workspace @clawdao/shared-utils run test
+
+  # plan 065 Δ268：sidecar（embedded agent-server）此前**从不在任何 CI 路径上**——
+  # 它的 358 条 `bun:test` 只在有人手动跑 `bun test` 时才存在。
+  # 那里面含本 plan 的网关契约守卫（gatewayErrorWireSeam / idempotencyHeaderSeam /
+  # llmSse / piStreamErrorContract …），改坏它们不会让任何东西变红。
+  sidecar-test:
+    name: agent-server (sidecar) — bun test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # ⭐⭐ plan 191：sidecar **不再是** yarn workspace 成员（`packages/clawdao`
+    #   已从根 workspaces 里摘出去，见根 package.json 的显式列表）。
+    #
+    #   原因不是洁癖：`packages/clawdao/node_modules` 是指向 `deps/node_modules/`
+    #   （bun 按 `deps/bun.lock` 装的生产树）的**符号链接**，而 yarn v1 会把
+    #   workspace 的 `node_modules/` 当成自己管的目录、按根 store 的 hoist 结果
+    #   做「精确清单 + 删多余」⇒ 它顺着链接把生产树剪成残树（2026-12-13 事故：
+    #   8 个声明依赖只剩 pino + 它的两个传递依赖 ⇒ `photon_rs_bg.wasm` 消失 ⇒
+    #   安装包里所有图片被丢；取证见 plan 189 §5 / plan 191）。
+    #
+    #   ⇒ 依赖改由 `yarn setup:sidecar` 装
+    #     （= `setup-embedded-services.cjs --deps-only --host-bun`：bun 按
+    #     `deps/bun.lock` 装生产树 + 建 `packages/clawdao/node_modules` 链接）。
+    #     这也是本机与 CI **唯一一份** sidecar 依赖安装逻辑。
+    #
+    #   ⭐ 顺带修正一个真实漂移：此前这里跑的是 yarn 的版本（pino 10 / zod 4.4.3），
+    #     而产物跑的是 `deps/bun.lock` 的版本（pino 9 / zod 4.6.7）。
+    #     现在 `bun test` 与产物同源。
+    #
+    #   ⚠️ 不用 `bun install --frozen-lockfile`：发布清单里多一个 `bun`
+    #     （npm 渠道专用，见 `NPM_CHANNEL_ONLY_DEPS`），bun 1.4.x 的
+    #     `--frozen-lockfile` 会因此报 `lockfile had changes, but lockfile is frozen`。
+    #     ⇒ 只有 `--deps-only`（剥掉该依赖后）走 bun install。
+    defaults:
+      run:
+        working-directory: packages/clawdao
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # ⭐ 钉到**本机实测版本**，不写 latest、也不凭空选：
+          #   生产代码用到 `node:sqlite`，Bun 版本与它有兼容性关系。
+          #   （本机实测 `bun --version` = 1.4.2，同一轮 sidecar 全量 355 pass / 3 skip）
+          bun-version: 1.4.2
+
+      # ⭐ `--host-bun` 直接用上面 setup-bun 装的 1.4.2（省一次 ~50MB 下载）；
+      #   脚本会校验「PATH 上的版本 == 清单钉的版本」，不一致就红。
+      - name: Install sidecar deps (bun deps/ tree + node_modules link)
+        working-directory: .
+        run: yarn setup:sidecar
+
+      # ⭐ step 名里带上 workspace 名：`ciTestWiring.test.ts` 的 Δ296 守卫要核对
+      #   「每个有 test 脚本的包都被 CI 提到」，它读的是工作流的 JSON 文本。
+      - name: bun test (@clawdao/clawdao — sidecar)
+        run: bun test

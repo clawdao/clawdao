@@ -1,0 +1,32 @@
+-- 168_schema.sql —— ⭐ **schema 的唯一事实来源**（plan 076 W6：Rust 侧 DDL 已整族退役）。
+--
+-- 条目：168 / 180（原实现容错：失败也继续）
+-- 守卫：`yarn run check:schema`（scripts/audit/check-schema-ownership.mjs）—— **只读**，不改任何文件。
+--
+-- ⭐ sidecar（node:sqlite）按文件名顺序应用这些 .sql 建表；Rust 侧**不再**有第二份 DDL 源。
+--
+-- ⭐ v1.0.35 / plan 133 —— 定时任务的「**执行参数**」（授权 / 能力 / 思考 / 浏览器）。
+--
+-- ## 背景（真机取证 2026-11-19，不是推测）
+--
+-- 定时任务到期后走的是**派工路**（`taskQueue` → `employeeAdapter` → sidecar prompt），
+-- 而这条路的 prompt 载荷**从不带** `alwaysApprove` / `capabilityIds` / `thinkingLevel`。
+-- ⇒ 审批门（`extensions/approval-gate.ts`）按「交互回合」处理 ⇒ `bash` / `write` / `edit`
+--   每次都等满 60s 等一个**根本没人能点的**审批弹窗 ⇒ 连续 3 次超时后熔断收尾。
+--
+-- 取证（用户本机 `clawdao.db` 的 `task_executions.result` 原文）：
+--   「连续两次授权超时（各 60 秒），第三次会触发强制收尾，所以我停手汇报。」
+--   「`bash` 连续两次等待授权超时（各 60s）」
+--
+-- ## 为什么落成**任务定义的一列**
+--
+-- 「授权 / 技能」是**每轮对话的执行参数**，会话输入框早就有（`ChatRuntimePrefs`）。
+-- 定时任务把它整个丢了 ⇒ 定时任务既不知道要不要审批，也不知道该带哪些技能。
+-- ⇒ 这一列让定时任务**继承**会话输入框的那套语义（同一份契约，见 plan 133 §2）。
+--
+-- ⚠️ 存量行（老任务没这一列）⇒ 默认 `'{}'` ⇒ 语义 = 「不授权 / 不限能力」= **旧行为**
+--    ⇒ 老任务不会被悄悄放大权限（用户可在任务弹窗里显式打开「始终授权」）。
+--
+-- ⚠️ `NOT NULL DEFAULT '{}'`：这一列**恒有值** ⇒ 读的时候不用判空（少一个分支、少一个 bug 面）。
+
+ALTER TABLE scheduled_tasks ADD COLUMN runtime_prefs TEXT NOT NULL DEFAULT '{}';

@@ -1,0 +1,16 @@
+node_modules
+.git
+.gitlab
+.github
+dist
+target
+release
+*.local
+.env
+.cache
+.idea
+.vscode
+__pycache__
+*.pyc
+.DS_Store
+Thumbs.db

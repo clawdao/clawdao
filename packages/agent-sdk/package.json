@@ -1,0 +1,65 @@
+{
+  "name": "@clawdao/agent-sdk",
+  "version": "0.2.0",
+  "description": "SDK for creating custom agents that integrate with ClawDao Agent Runtime via AIRI Module Bus protocol",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./template": {
+      "import": "./dist/template.js"
+    },
+    "./check": {
+      "import": "./dist/check.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "clawdao",
+    "agent",
+    "sdk",
+    "airi",
+    "module-bus",
+    "ai-agent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/clawdao/clawdao.git",
+    "directory": "packages/agent-sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/clawdao/clawdao/issues"
+  },
+  "homepage": "https://github.com/clawdao/clawdao#readme",
+  "license": "AGPL-3.0-only",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit",
+    "check": "node dist/check.js",
+    "test": "vitest run --globals"
+  },
+  "dependencies": {
+    "@clawdao/shared-types": "0.2.0-beta",
+    "yaml": "^2.5.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.9"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

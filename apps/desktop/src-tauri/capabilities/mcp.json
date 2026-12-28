@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "mcp",
+  "description": "MCP Bridge plugin - for Model Context Protocol server management",
+  "windows": ["main", "overlay", "overlay-*"],
+  "permissions": [
+    "core:default"
+  ]
+}

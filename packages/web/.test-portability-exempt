@@ -1,0 +1,19 @@
+# 测试可移植性豁免清单（apps/desktop）
+#
+# 被 `src/__tests__/testPortabilityHazards.test.ts` 消费：那里的测试从磁盘路径
+# 派生了「仓库相对路径」，但**没有**归一到正斜杠 —— Windows 上
+# `path.relative()` 给 `src\a.ts`、断言字面量是 `src/a.ts` ⇒
+# `endsWith` / `Map.get` / `toContain` 恒不命中，而且**不报错**。
+#
+# ── 两条纪律 ──────────────────────────────────────────────────────────────
+#   ① **理由必填**（行尾 `  ← 原因`），没理由直接报错退出。
+#   ② **不许养僵尸**：清单里的文件若已不再违规，脚本报错要求你删掉这一行。
+#
+# ── 登记门槛：只有「派生值**不参与比较**，只出现在失败消息里」才可豁免 ────────
+#   这类文件不是不会出错，只是出错的**后果**仅限于「报错信息里的路径分隔符不好看」，
+#   不影响任何判据的真假。真正拿它做比较的，一律改代码而不是登记。
+
+src/services/llm/__tests__/gatewayBubbleCopyCoverage.test.ts  ← path.relative 只拼进失败消息（`file:line  文案`），不参与任何比较（2026-10-14 登记）
+src/services/llm/__tests__/localLlmDefault.test.ts  ← 同上：相对路径只作为报错定位串的一部分，不参与比较（2026-10-14 登记）
+src/services/llm/__tests__/wireBodyContract.test.ts  ← 同上：两处 path.relative 都只出现在断言失败消息里（2026-10-14 登记）
+src/store/__tests__/perSessionOverrideWiring.test.ts  ← 同上：三处 path.relative 均只用于报错定位（2026-10-14 登记）

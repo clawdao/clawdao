@@ -1,0 +1,46 @@
+{
+  "uuid": "clawdao-tab-apps",
+  "name": "应用页引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "/apps",
+  "featureKey": "apps",
+  "trigger": "auto",
+  "enabled": true,
+  "status": "published",
+  "priority": 80,
+  "audience": {},
+  "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "应用（项目）怎么用",
+    "body": "一个项目 = 一个本地文件夹。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "新建项目",
+      "description": "项目就是 ClawDao 的工作单元 —— 一个本地文件夹。选个空目录即可，不需要 Docker 或其他运行时。",
+      "placement": "bottom",
+      "target": { "kind": "dataGuideId", "value": "apps.create" }
+    },
+    {
+      "title": "导入",
+      "description": "已经有一份代码？用导入直接从 URL 远程克隆到本地，不用先新建项目。",
+      "placement": "bottom",
+      "target": { "kind": "dataGuideId", "value": "apps.import" }
+    },
+    {
+      "title": "项目卡片",
+      "description": "每张卡片就是一个项目。CEO 对话、员工会话都隶属于它，员工产出的文件也落回它对应的空间目录。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "apps.cards" }
+    },
+    {
+      "title": "归档不删除",
+      "description": "不再用的项目点归档会折叠到列表下方，不删除文件。想找回就展开「已归档」。",
+      "placement": "top",
+      "target": { "kind": "dataGuideId", "value": "apps.cards" }
+    }
+  ],
+  "tracking": { "event": "onboarding_tab_apps_tour" }
+}

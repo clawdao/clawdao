@@ -1,0 +1,64 @@
+# Cargo configuration for the ClawDao desktop Tauri crate.
+#
+# Move Rust build artifacts (and Tauri bundle output) out of the
+# nested `src-tauri/target/` and up to the monorepo root. This gives:
+#   - A single, easy-to-find bundle path: `clawdao/target/<triple>/release/bundle/`
+#   - A single Cargo target dir shared across the workspace
+#   - Cleaner CI artifact collection (no need to chase `src-tauri/target/...`)
+#
+# The path is relative to this config file (apps/desktop/src-tauri/.cargo/):
+#   apps/desktop/src-tauri/.cargo/config.toml
+#   apps/desktop/src-tauri/  →  up 1
+#   apps/desktop/            →  up 2
+#   apps/                    →  up 3
+#   clawdao/                 →  monorepo root
+#
+# So `target-dir = "../../../target"` resolves to `<repo-root>/target/`.
+
+[build]
+target-dir = "../../../target"
+
+# Cargo registry mirror (rsproxy.cn). Tauri 2 + ClawDao pulls in ~300
+# crates during a fresh build; crates.io is unreliable from restricted
+# networks (China, some corporate proxies) — failures look like
+# "transfer too slow: failed to transfer more than 10 bytes in 30s"
+# when cargo tries to fetch transitive deps (e.g. `web-sys` for cpal).
+# rsproxy.cn is a sparse-protocol mirror maintained by ByteDance,
+# fast and stable in those environments.
+#
+# Cargo 1.68+ supports the sparse protocol, which is much faster than
+# the legacy git index. To skip this mirror, comment out the block
+# below or override [source.crates-io] in your user-level
+# `~/.cargo/config.toml` (user-level config takes precedence over
+# project-level).
+#
+# See: https://doc.rust-lang.org/cargo/reference/source-replacement.html
+#      https://rsproxy.cn/
+[source.crates-io]
+replace-with = 'rsproxy-sparse'
+
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+
+[registries.rsproxy]
+index = "sparse+https://rsproxy.cn/index/"
+
+# macOS: reserve Mach-O header padding so `codesign` can append its
+# 16-byte LC_CODE_SIGNATURE load command WITHOUT overwriting __text.
+#
+# Apple's ld64 page-aligns __text (leaving ~120 bytes of header slack) and
+# pre-reserves LC_CODE_SIGNATURE. zig's lld-macho (used by cargo-zigbuild for
+# cross-arch + universal builds) packs the header to 64-byte alignment and
+# leaves only 8 bytes of slack. codesign then writes its 16-byte load command
+# straight over the first 8 bytes of __text — the entry stub — and does NOT
+# error out. Result: a signed, notarized binary that SIGSEGVs at the entry
+# point on launch (see 1.0.24 x86_64 crash: rip lands on 0xca `lret`, which is
+# LC_CODE_SIGNATURE's datasize field, not code).
+#
+# -headerpad_max_install_names reserves 1000 bytes, pushing __text clear of the
+# load commands. Harmless on native ld64 builds (already had slack).
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-headerpad_max_install_names"]
+
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-headerpad_max_install_names"]

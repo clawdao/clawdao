@@ -1,0 +1,35 @@
+-- 169_schema.sql —— ⭐ **schema 的唯一事实来源**（plan 076 W6：Rust 侧 DDL 已整族退役）。
+--
+-- 条目：169 / 180（原实现容错：失败也继续）
+-- 守卫：`yarn run check:schema`（scripts/audit/check-schema-ownership.mjs）—— **只读**，不改任何文件。
+--
+-- ⭐ sidecar（node:sqlite）按文件名顺序应用这些 .sql 建表；Rust 侧**不再**有第二份 DDL 源。
+--
+-- ⭐ v1.0.35 / plan 134 —— `task_executions` 加一列 `session_key`。
+--
+-- ## 背景（plan 134 的第③项：执行记录 → 点开进员工会话）
+--
+-- 用户诉求（2026-11-19）：「执行结果，在任务中心的定时任务里添加一个执行历史即可，
+-- 打开历史会有执行列表，点开就能进行对应的员工执行会话。」
+--
+-- ## 为什么**必须落一列**而不是靠推导
+--
+-- 既有事实：执行记录**指不回**任何会话 ——
+--   `task_executions` 原本只有 id/task_id/started_at/finished_at/status/result/
+--   error/duration_seconds(+queued_at/wait_seconds) ⇒ **没有会话寻址信息**。
+--
+-- 两条备选：
+--   (a) 按任务**推导**会话 key（`clawdao:employee:<empId>:task-<taskId>-<runId>`）
+--       ⇒ 零改表，但会话策略一变（改成每次执行独立）就**全部断链**；
+--   (b) 执行时把**当次真的用的**会话 key **落库** ⇒ 点哪条就是哪条。
+--
+-- ⇒ 选 (b)：**执行历史是「事实」，事实自带寻址信息**，不靠推导。
+--   计划 134 把会话粒度从「一任务一会话」改成「**每次执行一个会话**」
+--   ⇒ 推导这条路直接失效 ⇒ 落列是唯一稳的。
+--
+-- ⚠️ 存量行（老的执行记录）这一列是 `NULL` ⇒ 界面上**不显示**「查看会话」
+--    （而不是显示一个点了没反应的按钮）—— 静默失败比报错贵。
+--
+-- ⚠️ 可空（不 NOT NULL）：这一列是**新增的寻址信息**，老记录天然没有。
+
+ALTER TABLE task_executions ADD COLUMN session_key TEXT;

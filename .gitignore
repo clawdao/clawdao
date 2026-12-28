@@ -1,0 +1,331 @@
+node_modules/
+.pnp
+.pnp.js
+# Build outputs
+dist/
+build/
+target/
+*.tsbuildinfo
+# Pre-build cleanup marker (written by scripts/ci/prebuild-clean.mjs)
+.prebuild-cleanup
+# Tauri
+crates/*/target
+apps/desktop/src-tauri/updater_key
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+# Env (developer-local overrides; commit only *.example)
+.env
+.env.local
+.env.*.local
+# OS
+.DS_Store
+Thumbs.db
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+# Env
+.env
+.env.local
+.env.*.local
+# Test
+coverage/
+*.lcov
+# Cache
+.cache/
+.parcel-cache/
+.next/
+# Misc
+*.bak
+*.tmp
+tmp/
+.playwright-mcp
+# Local CLI/dev uploads (dev validation artifacts; not for commit)
+.clawdao-uploads/
+
+# AI / agent 运行产物目录（约定：LLM 自己产生的产物写这里，不是源码）。
+# ⚠️ todo.md §5「outputs/ 写文件的是运行产物吗」已登记：需要在 <cwd>/outputs/
+#    加 .gitignore 默认，防止误提交 —— 就是这条。产物是二进制大文件
+#    （实测一次 digest 产出 3.9MB PNG+HTML），进 git 历史不可逆。
+outputs/
+
+# Embedded services (Bun, agent-server deps, vendor npm packages).
+# Populated by apps/desktop/scripts/ci/setup-embedded-services.cjs at build time.
+# ⭐ plan 076 S1.1：核心服务树已从 `apps/desktop/src-tauri/resources/embedded/agent-server/`
+#    迁到 `packages/clawdao/`（npm 包 = 源码即发布物）。
+packages/clawdao/bin/*
+!packages/clawdao/bin/clawdao.mjs
+packages/clawdao/deps/*
+!packages/clawdao/deps/.gitkeep
+packages/clawdao/vendors/
+packages/clawdao/lib/
+# Symlink → deps/node_modules (build-time; trailing-slash pattern won't match a symlink)
+packages/clawdao/node_modules
+# Tsc-compiled .js outputs from the agent-server (TypeScript is source of truth).
+packages/clawdao/src/server/**/*.js
+packages/clawdao/src/server/extensions/**/*.js
+packages/clawdao/src/server/services/**/*.js
+# ⭐ plan 076 S1.4：前端产物落点（由 @clawdao/web 构建拷贝过来，不是源码）
+packages/clawdao/web/
+# Transient script outputs (wrapper log, intermediate build logs)
+install-and-build.log
+build-*.log
+
+# Compound Engineering local config
+.compound-engineering/*.local.yaml
+
+# Claude Code worktree isolation
+.claude/worktrees/
+
+# OpenCode agent runtime artifacts (games, files, etc.)
+apps/desktop/src-tauri/tank-battle/
+apps/desktop/src-tauri/.playwright-mcp/
+apps/desktop/.playwright-mcp/
+
+# Agent-generated artifacts (general pattern)
+apps/desktop/src-tauri/*-battle/
+apps/desktop/src-tauri/*-game/
+
+# Compound Engineering (ce-) local tools/artifacts
+.ce-*
+
+# Consolidated release output (output of apps/desktop/scripts/ci/consolidate-bundles.mjs)
+release/
+# apps/desktop/src-tauri/tauri.conf.json.original  (legacy; left behind by some Tauri 1 → 2 migration script; never commit)
+apps/desktop/src-tauri/tauri.conf.json.original
+
+# AI assistant skills (local plugin caches; project development uses these from local install, not from git)
+.agents/
+
+# 椤圭洰淇℃伅
+.clawdao
+
+# Merge conflict leftovers (manual merge / git apply --reject) — see memory
+# clawdao-merge-orig-rej-leftovers.md. Never commit these; clean up
+# immediately after resolving a conflict.
+*.orig
+*.rej
+node_modules/
+.pnp
+.pnp.js
+# Build outputs
+dist/
+build/
+target/
+*.tsbuildinfo
+# Pre-build cleanup marker (written by scripts/ci/prebuild-clean.mjs)
+.prebuild-cleanup
+# Tauri
+crates/*/target
+apps/desktop/src-tauri/updater_key
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+# Env (developer-local overrides; commit only *.example)
+.env
+.env.local
+.env.*.local
+# OS
+.DS_Store
+Thumbs.db
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+# Env
+.env
+.env.local
+.env.*.local
+# Test
+coverage/
+*.lcov
+# Cache
+.cache/
+.parcel-cache/
+.next/
+# Misc
+*.bak
+*.tmp
+tmp/
+.playwright-mcp
+# Local CLI/dev uploads (dev validation artifacts; not for commit)
+.clawdao-uploads/
+
+# Embedded services (Bun, agent-server deps, vendor npm packages).
+# Populated by apps/desktop/scripts/ci/setup-embedded-services.cjs at build time.
+# ⭐ plan 076 S1.1：核心服务树已从 `apps/desktop/src-tauri/resources/embedded/agent-server/`
+#    迁到 `packages/clawdao/`（npm 包 = 源码即发布物）。
+packages/clawdao/bin/*
+!packages/clawdao/bin/clawdao.mjs
+packages/clawdao/deps/*
+!packages/clawdao/deps/.gitkeep
+packages/clawdao/vendors/
+packages/clawdao/lib/
+# Symlink → deps/node_modules (build-time; trailing-slash pattern won't match a symlink)
+packages/clawdao/node_modules
+# Tsc-compiled .js outputs from the agent-server (TypeScript is source of truth).
+packages/clawdao/src/server/**/*.js
+packages/clawdao/src/server/extensions/**/*.js
+packages/clawdao/src/server/services/**/*.js
+# ⭐ plan 076 S1.4：前端产物落点（由 @clawdao/web 构建拷贝过来，不是源码）
+packages/clawdao/web/
+# Transient script outputs (wrapper log, intermediate build logs)
+install-and-build.log
+build-*.log
+
+# Compound Engineering local config
+.compound-engineering/*.local.yaml
+
+# Claude Code worktree isolation
+.claude/worktrees/
+
+# OpenCode agent runtime artifacts (games, files, etc.)
+apps/desktop/src-tauri/tank-battle/
+apps/desktop/src-tauri/.playwright-mcp/
+apps/desktop/.playwright-mcp/
+
+# Agent-generated artifacts (general pattern)
+apps/desktop/src-tauri/*-battle/
+apps/desktop/src-tauri/*-game/
+
+# Compound Engineering (ce-) local tools/artifacts
+.ce-*
+
+# Consolidated release output (output of apps/desktop/scripts/ci/consolidate-bundles.mjs)
+release/
+# apps/desktop/src-tauri/tauri.conf.json.original  (legacy; left behind by some Tauri 1 → 2 migration script; never commit)
+apps/desktop/src-tauri/tauri.conf.json.original
+
+# AI assistant skills (local plugin caches; project development uses these from local install, not from git)
+.agents/
+
+# 椤圭洰淇℃伅
+.clawdao
+
+# Merge conflict leftovers (manual merge / git apply --reject) — see memory
+# clawdao-merge-orig-rej-leftovers.md. Never commit these; clean up
+# immediately after resolving a conflict.
+*.orig
+*.rej
+
+# Embedded sidecar binaries — populated by setup-embedded-services.cjs at
+# build time. Must NEVER be committed: the 56 MB bun binary and the 114 MB
+# openclaw node binary that ended up in history (commits eb6ea7f4 and
+# 79ed7470) blew past GitHub's 100 MB hard limit and blocked every push.
+# The `$HOME` literal below is intentional — the offending setup script
+# wrote paths unexpanded (e.g. `cp -r $HOME/.daoclaw src-tauri/`) so the
+# committed path is literally `apps/desktop/src-tauri/$HOME/...`.
+apps/desktop/src-tauri/resources/pi-gateway/bun
+apps/desktop/src-tauri/$HOME/
+# IM gateway / third-party sidecar nodes — keep the empty `.keep` so
+# setup-embedded-services.cjs can find the directory; ignore dist/ (build
+# output) and node_modules/ under every sidecar package.
+apps/desktop/src-tauri/resources/sidecars/**/dist/
+apps/desktop/src-tauri/resources/sidecars/**/node_modules/
+# ⭐ v1.0.34 plan 096 W4 — 模块总线的自包含 bundle（构建产物）。
+#   由 `scripts/bundle-server-runtime.mjs` 生成，preflight 每次构建都会重建。
+apps/desktop/src-tauri/resources/server-runtime/
+.env.production.backup
+
+# ── Universal Windows build staging (v1.0.32) ─────────────────────────
+# build-win-universal.mjs stages the ARM64 twins of clawdao.exe + bun.exe
+# here so the x64 NSIS package can carry both. Same rule as the bun binary
+# above: ~86 MB of build-time output, never belongs in history. Regenerate
+# with `yarn build:win:universal`.
+#
+# ⚠️ 刻意**不放在** resources/embedded/ 下 —— 那是 setup-embedded-services.cjs
+# 的服务发现根，把构建期暂存目录放进去会让它把暂存目录当成服务、
+# 要求 manifest.json，然后整个构建脚本自己跑不动（2026-10-15 实测）。
+apps/desktop/src-tauri/.clawdao-staging/
+# 旧版暂存位置的残留：早期 build-win-universal.mjs 曾暂存在这里。
+# 保留这条 ignore 是为了不让那些机器上的残留目录被 git 看见；
+# 它们本身是死重，可以直接删（删了不影响任何东西）。
+apps/desktop/src-tauri/resources/embedded/arch/
+# `tauri build --config` fragment written by the same script.
+apps/desktop/src-tauri/arch-resources.json
+# 同类的第二份 fragment：`bundle.homepage` 的运行时覆盖（CLAWDAO_HOMEPAGE）。
+# ⚠ 必须**以文件**的形式传给 `--config` —— 内联 JSON 会被 Windows 的
+# cmd.exe 吃掉双引号（见 scripts/lib/homepage.mjs 的文件头注释）。
+apps/desktop/src-tauri/.clawdao-homepage.json
+
+# ── 内嵌服务的**构建期暂存**（2026-10-22 实测补回）──────────────────────
+# setup-embedded-services.cjs 会把内嵌服务树（编译后的 agent-server +
+# **82 MB 的 bun.exe** + deps/node_modules）落到
+# `src-tauri/resources/embedded/agent-server/`。
+#
+# ⚠️ 这条规则**曾经存在过**，在 plan 076 S1.1（核心服务树迁到 packages/clawdao/）
+#   改 .gitignore 时**被漏掉了** ⇒ 后果：`git add -A` 会把 82 MB 的 bun.exe
+#   与整棵 node_modules 扫进仓库历史（实测：`git status --untracked-files=all`
+#   能列出 37 个未被忽略的文件，其中 bun.exe 单独就 82.1 MB）。
+#   ⇒ 补回来。这条路径下**没有任何被 git 跟踪的文件**（`git ls-files` 为空），
+#     所以整条忽略是安全的。
+apps/desktop/src-tauri/resources/embedded/
+
+# ── Rust 编译产物落在 vendored crate 里 ─────────────────────────────
+# `src-tauri/vendor/` 是**有意跟踪**的 vendored crate 源（552 个文件），
+# 所以它内部的构建产物不会被现有规则挡掉。2026-10-13 实测踩到：
+# `vendor/tract-linalg-0.21.10/a.o`（0 字节）被 `git commit -a` 顺手
+# 带进历史。crate 源码要跟踪，编译中间产物永远不要。
+apps/desktop/src-tauri/vendor/**/*.o
+apps/desktop/src-tauri/vendor/**/*.rlib
+apps/desktop/src-tauri/vendor/**/*.a
+apps/desktop/src-tauri/vendor/**/*.so
+apps/desktop/src-tauri/vendor/**/*.dylib
+
+# ── Windows code-signing material (never commit) ────────────────────────
+# Since June 2023 the CA/Browser Forum requires a new OV code-signing
+# private key to stay in an HSM or hardware token, so there is usually
+# nothing to commit. Where a vendor *does* hand over an exportable .pfx
+# (legacy / IV certs, throwaway build agents), it is a live signing
+# identity: committing one leaks it permanently through git history and
+# every clone. Ship secrets through CI secret storage instead —
+# see docs/guides/windows-code-signing.md.
+*.pfx
+*.p12
+*.pkcs12
+*.pem
+*.key
+apps/desktop/src-tauri/signing_cert
+apps/desktop/src-tauri/code_signing_*.pfx
+
+# npm pack 产物（本地打包用，不进仓库）
+*.tgz
+
+# Python 缓存（apps/desktop/scripts/ci/check-updater-tarball.py 的 py_compile 会生成）
+__pycache__/
+*.pyc
+
+# AI session scratch dir (repo root): intermediate artifacts, one-off scripts and
+# run logs. Never commit -- it is a local working area, not source.
+# Canonical sources live elsewhere: e.g. the limschain MCP package source is the
+# separate repo ~/Documents/projects/Agents/clawdao-limschain-mcp (published as
+# npm @clawdao/limschain-mcp); the copies here are only local release/verify
+# leftovers.
+.work/
+# ---- Local-only / one-off artifacts (keep out of the repo) ----
+# Claude Code per-machine permission whitelist: contains machine-specific
+# absolute paths and blanket Bash grants (git push *, rm -f *). Local only.
+.claude/settings.local.json
+
+# One-off ABAB mutation-verification scripts (fix-42~fix-51 / plan-081~121 era).
+# Each ran once and did its job; the record lives in docs/, and the original
+# commits still carry them. Kept on disk for re-runs, out of version control.
+scripts/abab-*.py
+scripts/*-abab.sh
+scripts/fix71-abab.mjs
+
+# workbuddy agent scratch area (memory/ stays tracked on purpose).
+.workbuddy/tmp/

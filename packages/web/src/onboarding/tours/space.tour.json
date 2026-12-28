@@ -1,0 +1,46 @@
+{
+  "uuid": "clawdao-tab-space",
+  "name": "空间页引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "/files",
+  "featureKey": "space",
+  "trigger": "auto",
+  "enabled": true,
+  "status": "published",
+  "priority": 80,
+  "audience": {},
+  "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "空间怎么用",
+    "body": "员工产物都沉淀在这里。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "目录树",
+      "description": "按项目文件夹组织空间。点目录切换当前浏览位置。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "files.tree" }
+    },
+    {
+      "title": "统一搜索",
+      "description": "文件名、全文、语义三种搜索合在这里。文件名递归整个空间，全文按内容命中，语义需回车并开启向量层。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "files.search" }
+    },
+    {
+      "title": "顶部操作",
+      "description": "信息、图谱、垃圾箱与刷新都在顶部；图谱再点一次回阅读模式，帮助在最右。",
+      "placement": "bottom",
+      "target": { "kind": "dataGuideId", "value": "files.toolbar" }
+    },
+    {
+      "title": "预览面板",
+      "description": "选中文件即时预览，支持全屏。右侧工作台里的产物 chip 也会落到这个面板。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "files.preview" }
+    }
+  ],
+  "tracking": { "event": "onboarding_tab_space_tour" }
+}

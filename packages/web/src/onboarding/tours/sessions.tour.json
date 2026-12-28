@@ -1,0 +1,46 @@
+{
+  "uuid": "clawdao-tab-sessions",
+  "name": "员工页引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "/sessions",
+  "featureKey": "sessions",
+  "trigger": "auto",
+  "enabled": true,
+  "status": "published",
+  "priority": 80,
+  "audience": {},
+  "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "员工页怎么用",
+    "body": "不想走 CEO 编排时，直接对单个员工下指令。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "新建会话",
+      "description": "新建一条会话，给某个员工单独派活。这条会话与 CEO 派工是两套独立编排。",
+      "placement": "bottom",
+      "target": { "kind": "dataGuideId", "value": "sessions.newSession" }
+    },
+    {
+      "title": "会话与角色",
+      "description": "左侧是全部会话。带角色卡说明这个员工已通过 module bus 同步了角色、形象与语音。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "sessions.list" }
+    },
+    {
+      "title": "右侧工作台",
+      "description": "与老板页同一个右栏：当前应用、空间、浏览器。产物点 chip 会落到这里预览。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "sessions.dock" }
+    },
+    {
+      "title": "给员工下指令",
+      "description": "「思考」开启深度推理，「授权」控制员工可用的工具权限 —— 授权越宽能力越强，风险也越高。",
+      "placement": "top",
+      "target": { "kind": "dataGuideId", "value": "sessions.composer" }
+    }
+  ],
+  "tracking": { "event": "onboarding_tab_sessions_tour" }
+}

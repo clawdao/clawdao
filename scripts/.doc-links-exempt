@@ -1,0 +1,85 @@
+# `check-doc-links.mjs` 的已知断链豁免清单（Δ295 建；Δ314 从「按文件」改成「按链接逐条」）
+#
+# 一行一条：`<仓库内路径>  <断链原文>  # 理由`
+#
+# ── ⭐ Δ314：从「按文件」改成「按链接逐条」 ─────────────────────────────────
+#   原来一行只写文件，于是**该文件里的任何断链都被一起放行** ——
+#   往一个已豁免的文件里新写错一个链接，检查器**一声不吭**。
+#   ⇒ 豁免从「对这个文件开免检」变成「对这一条具体链接放行」，
+#     新增的断链立刻会红。
+#
+# ── 纪律 ────────────────────────────────────────────────────────────────
+#   ① **理由不得为空** —— 写不出理由的，说明该修链接而不是豁免。
+#   ② **文件必须存在且在 git 索引里** —— 防打错字。
+#   ③ ⭐ **不许养僵尸** —— 这条链接**当前必须仍然断着**；
+#      有人把它修好之后条目就失效，必须删掉，否则清单只增不减。
+#      判据是「**现在**还断着吗」，不是「被访问过吗」。
+#
+# ── 这 65 条为什么先豁免而不是直接修 ─────────────────────────────
+#   · **52 条** `docs/helps/**` 截图：资产在本仓与文档站都取不到（见逐条理由）。
+#   · **2 条** `CyberVerse`：指向同机的兄弟仓。
+#   · **4 条** v1.0.31 spike：承诺但未实现，删链接等于抹掉历史。
+#   · **7 条** 锚点漂移：文档早于重构 / 小节被删改名，重写要猜作者意图。
+#
+#   ⚠️ 本刀**修掉了 2 条**：`#tasks` → `#1-tasks`（目标小节是 `## 1. Tasks`）、
+#     `#15-审计回填2026-09-16实施前必读` → `#15-审计回填2026-09-16-实施前必读`
+#     （少了一个连字符）—— 两条都能按现有标题机械算出正确 slug，不算猜。
+#
+#   ⚠️ **豁免不是关闸门**：文件照样被扫、断链照样被计数，只是不计入失败。
+
+docs/api/internal-interfaces-zh_CN.md  "../../packages/web/src/services/agentRouter.ts#L1051"  # **文档早于重构**（目标被瘦身：`agentRouter.ts` 只剩 30 行）或**小节后来被删/改名**；逐条重写要判断「作者当时想指哪一节」，猜错比断着更糟
+docs/api/internal-interfaces.md  "../../packages/web/src/services/agentRouter.ts#L1051"  # **文档早于重构**（目标被瘦身：`agentRouter.ts` 只剩 30 行）或**小节后来被删/改名**；逐条重写要判断「作者当时想指哪一节」，猜错比断着更糟
+docs/guides/multi-platform-vm-dev.md  "releases/2-build-and-release.md#1212-cargo-build-卡在-aws-lc-sys--ring--tract-linalg-的-s-编译windows-arm64-2026-09-23"  # **文档早于重构**（目标被瘦身：`agentRouter.ts` 只剩 30 行）或**小节后来被删/改名**；逐条重写要判断「作者当时想指哪一节」，猜错比断着更糟
+docs/guides/releases/1-auto-updater-local-debugging.md  "../../release.md#8-本地-minio-调试"  # **文档早于重构**（目标被瘦身：`agentRouter.ts` 只剩 30 行）或**小节后来被删/改名**；逐条重写要判断「作者当时想指哪一节」，猜错比断着更糟
+docs/helps/02-quickstart-5min.md  "assets/help/02-quickstart/001-homepage.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/02-quickstart-5min.md  "assets/help/02-quickstart/002-download.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/02-quickstart-5min.md  "assets/help/02-quickstart/003a-mac-install.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/02-quickstart-5min.md  "assets/help/02-quickstart/003b-win-install.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/02-quickstart-5min.md  "assets/help/02-quickstart/004-welcome.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/03-init-wizard.md  "assets/help/03-init/001-create-org.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/03-init-wizard.md  "assets/help/03-init/002-provider.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/03-init-wizard.md  "assets/help/03-init/003-marketplace.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/04-app-marketplace.md  "assets/help/04-marketplace/001-market.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/04-app-marketplace.md  "assets/help/04-marketplace/002-install.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/04-app-marketplace.md  "assets/help/04-marketplace/003-uninstall.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/04-app-marketplace.md  "assets/help/04-marketplace/004-publish.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/05-first-employee-ceo.md  "assets/help/05-ceo/001-card.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/05-first-employee-ceo.md  "assets/help/05-ceo/002-list.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/05-first-employee-ceo.md  "assets/help/05-ceo/003-chat.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/05-first-employee-ceo.md  "assets/help/05-ceo/004-reply.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/05-first-employee-ceo.md  "assets/help/05-ceo/005-artifact.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/05-first-employee-ceo.md  "assets/help/05-ceo/006-menu.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/06-multi-employee.md  "assets/help/06-multi/001-team.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/06-multi-employee.md  "assets/help/06-multi/002-kanban.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/06-multi-employee.md  "assets/help/06-multi/003-task.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/06-multi-employee.md  "assets/help/06-multi/004-template.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/06-multi-employee.md  "assets/help/06-multi/005-prompt.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/07-a4-self-evolution.md  "assets/help/07-a4/001-engine.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/07-a4-self-evolution.md  "assets/help/07-a4/002-extract.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/07-a4-self-evolution.md  "assets/help/07-a4/003-memory.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/07-a4-self-evolution.md  "assets/help/07-a4/004-dreaming.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/07-a4-self-evolution.md  "assets/help/07-a4/005-promotion.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/07-a4-self-evolution.md  "assets/help/07-a4/006-growth.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/08-live-recording.md  "assets/help/08-live/001-install.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/08-live-recording.md  "assets/help/08-live/002-config.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/08-live-recording.md  "assets/help/08-live/003-running.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/08-live-recording.md  "assets/help/08-live/004-files.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/08-live-recording.md  "assets/help/08-live/005-playback.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/09-provider-management.md  "assets/help/09-provider/001-list.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/09-provider-management.md  "assets/help/09-provider/002-entry.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/09-provider-management.md  "assets/help/09-provider/003-add.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/09-provider-management.md  "assets/help/09-provider/004-switch.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/09-provider-management.md  "assets/help/09-provider/005-test.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/09-provider-management.md  "assets/help/09-provider/006-delete.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/09-provider-management.md  "assets/help/09-provider/007-custom.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/10-security-policy.md  "assets/help/10-security/001-stack.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/10-security-policy.md  "assets/help/10-security/002-entry.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/10-security-policy.md  "assets/help/10-security/003-policy.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/10-security-policy.md  "assets/help/10-security/004-audit.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/10-security-policy.md  "assets/help/10-security/005-ratelimit.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/10-security-policy.md  "assets/help/10-security/006-iframe.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/11-backup-migration.md  "assets/help/11-backup/001-paths.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/11-backup-migration.md  "assets/help/11-backup/002-backup.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/11-backup-migration.md  "assets/help/11-backup/003-restore.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/11-backup-migration.md  "assets/help/11-backup/004-export.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的
+docs/helps/11-backup-migration.md  "assets/help/11-backup/005-auto.png"  # 帮助文档的**截图资产不在本仓**（`docs/helps/assets/` 不存在、也未被 gitignore）；实测 `https://ddn.net/helps` 是 UmiJS SPA 空壳（631 字节无内容），`/helps/assets/...` 与 `/assets/...` 均 404 ⇒ 资产在本机任何地方都取不到，补图是产品/设计的事，不是链接能修的

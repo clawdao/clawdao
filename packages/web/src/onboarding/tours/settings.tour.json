@@ -1,0 +1,88 @@
+{
+  "uuid": "clawdao-tab-settings",
+  "name": "设置页引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "/settings",
+  "featureKey": "settings",
+  "trigger": "auto",
+  "enabled": true,
+  "status": "published",
+  "priority": 80,
+  "audience": {},
+  "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "系统设置分区导览",
+    "body": "按用途分成 10 个区，先看分区再进具体项。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "分区导览",
+      "description": "左侧 10 个分区按用途分组。记住一句话：模型管理决定员工能不能回复，权限决定能用什么工具，安全与数据管边界。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "settings.nav" }
+    },
+    {
+      "title": "服务监控",
+      "description": "内置运行时与第三方服务的存活状态。员工无法响应时先来这里排查。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.service_monitor" }
+    },
+    {
+      "title": "模型管理",
+      "description": "配置 API Key。登录可领 100 万 Token，也可填自己的 Key（OpenAI / Anthropic / DeepSeek / 通义…）。没配模型时员工无法回复。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.model" }
+    },
+    {
+      "title": "任务执行",
+      "description": "控制员工执行任务时的沙箱、并发与超时等运行参数。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.task_execution" }
+    },
+    {
+      "title": "语音",
+      "description": "语音识别（STT）与语音合成（TTS）的服务商与参数配置。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.voice" }
+    },
+    {
+      "title": "权限",
+      "description": "控制员工可调用的工具与文件范围 —— 授权越宽能力越强，风险也越高。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.permissions" }
+    },
+    {
+      "title": "数据",
+      "description": "导入导出、清理本地数据与缓存。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.data" }
+    },
+    {
+      "title": "更新",
+      "description": "检查并安装 ClawDao 新版本。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.update" }
+    },
+    {
+      "title": "外观主题",
+      "description": "浅色 / 深色主题与界面显示偏好。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.appearance" }
+    },
+    {
+      "title": "安全",
+      "description": "沙箱、路径守卫、审计日志。员工的关键操作都会留痕，出问题先查这里。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.security" }
+    },
+    {
+      "title": "内置运行时",
+      "description": "桌面端内置的运行时组件版本与状态。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "settings.runtimes" }
+    }
+  ],
+  "tracking": { "event": "onboarding_tab_settings_tour" }
+}

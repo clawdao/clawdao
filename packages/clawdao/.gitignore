@@ -1,0 +1,4 @@
+# Local package-manager output. Bun's cross-platform bun.lock is the
+# single committed lockfile for this embedded service.
+yarn.lock
+package-lock.json

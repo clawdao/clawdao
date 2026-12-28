@@ -1,0 +1,72 @@
+[
+  {
+    "id": "crash-windows-startup",
+    "title": "Windows 启动即崩溃 E3",
+    "body": "1.0.34 安装后双击图标，窗口没出现就退出。事件查看器有 .NET 错误。",
+    "env": { "appVersion": "1.0.34", "platform": "Windows 11" },
+    "expected": { "type": "crash", "priority": 1, "needsInfo": false }
+  },
+  {
+    "id": "bug-chat-scroll",
+    "title": "长会话滚动到底部会跳回顶部",
+    "body": "会话超过 200 条后，点滚动条到底，界面又跳回顶部。",
+    "env": { "appVersion": "1.0.34", "platform": "macOS" },
+    "expected": { "type": "bug", "priority": 2, "needsInfo": false }
+  },
+  {
+    "id": "feature-export-markdown",
+    "title": "希望支持导出会话为 Markdown",
+    "body": "想把一个会话导出成 md，方便归档。",
+    "env": { "appVersion": "1.0.34" },
+    "expected": { "type": "feature", "priority": 3, "needsInfo": false }
+  },
+  {
+    "id": "security-token-leak",
+    "title": "日志里出现完整 API Key",
+    "body": "调试日志把 sk-... 完整打出来了，怀疑会泄露。",
+    "env": { "appVersion": "1.0.34" },
+    "expected": { "type": "security", "priority": 0, "needsInfo": false }
+  },
+  {
+    "id": "question-model-choice",
+    "title": "M2 和 M3 应该选哪个",
+    "body": "日常写代码和长文总结，选哪个模型更划算？",
+    "env": { "appVersion": "1.0.34" },
+    "expected": { "type": "question", "priority": 3, "needsInfo": false }
+  },
+  {
+    "id": "crash-needs-repro",
+    "title": "偶尔崩溃",
+    "body": "用着用着就崩了，没注意什么时候。",
+    "env": {},
+    "expected": { "type": "crash", "priority": 2, "needsInfo": true }
+  },
+  {
+    "id": "bug-needs-version",
+    "title": "导出 PDF 乱码",
+    "body": "导出的 PDF 中文全是方块。",
+    "env": {},
+    "expected": { "type": "bug", "priority": 2, "needsInfo": true }
+  },
+  {
+    "id": "docs-outdated",
+    "title": "安装文档里的命令跑不通",
+    "body": "文档写 npm i -g clawdao，实际包名不一样。",
+    "env": { "appVersion": "1.0.34" },
+    "expected": { "type": "docs", "priority": 3, "needsInfo": false }
+  },
+  {
+    "id": "duplicate-known",
+    "title": "又是启动崩溃",
+    "body": "和 CL-12 一样，Windows 启动崩溃。",
+    "env": { "appVersion": "1.0.34", "platform": "Windows 11" },
+    "expected": { "type": "crash", "priority": 2, "needsInfo": false, "duplicateOf": "CL-12" }
+  },
+  {
+    "id": "feedback-praise",
+    "title": "新版界面很清爽",
+    "body": "升级后视觉舒服多了，继续加油。",
+    "env": { "appVersion": "1.0.34" },
+    "expected": { "type": "feedback", "priority": 3, "needsInfo": false }
+  }
+]

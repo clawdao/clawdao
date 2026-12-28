@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <!-- ponytail: 预加载 logo，让 splash 一渲染就拿到像素，
+         避免图片延迟导致 logo 位短暂空白。 -->
+    <link rel="preload" as="image" href="/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClawDao 亿检智能体</title>
+    <style>
+      /* ponytail: 内联 splash — 暖色温暖友好风，React 加载前即可见。
+         与 src/components/SplashScreen.tsx 视觉一致，由 main.tsx 接管后淡出。
+         关键设计：暖色渐变 + logo + 涂鸦下划线 + 进度条 + 底部营销 tagline。
+         ── 注意：元素默认 opacity:1，避免 `animation-fill-mode: both` 的
+         backwards 阶段让元素在动画延迟期间停在 opacity:0，导致用户看到空白。 */
+      html, body {
+        margin: 0; padding: 0; height: 100%;
+        background: #F3F6FF;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+        color: #1A1D23;
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+      }
+
+      /* 启动页主题变量 — 默认值 = 设置 → 外观 → 主题色 的默认靛蓝 #6366f1。
+         ponytail: 声明在 :root（不是 #clawdao-splash）上，这样 utils/accentColor.ts
+         的 applyAccentColor() 写到 documentElement 的行内样式能覆盖它 —— 用户改过
+         主题色时，启动页在淡出之前就会跟着变，不用再为 splash 维护第二套配色。
+         --cs-accent-rgb 是 "R G B" 三元组，配 rgba(var(...), a) 用；
+         不用 color-mix()，macOS 13 的 Safari 16.0-16.3 不支持。
+         深底上 accent 原色偏暗，这里另开一组"亮色版"变量给文案/进度条用。 */
+      :root {
+        --cs-accent: #6366f1;
+        --cs-accent-rgb: 99 102 241;
+        --cs-accent-light: #A5B4FC;
+        --cs-accent-lighter: #C7D2FE;
+      }
+
+      /* splash 容器 — 默认 opacity:1 直接可见。
+         ponytail: 不要给容器加 `animation: ... both` 的 opacity 入场动画，
+         否则 fill-mode forwards 会"占据" opacity 控制权，
+         后续 .hidden 的 transition 在 Tauri WebView 里无法可靠触发。
+         Splash 一渲染就完全可见，淡出只靠 transition。 */
+      #clawdao-splash {
+        position: fixed; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+        /* 浅蓝（左上）→ 深蓝（右下）的对角主渐变 + 两层柔化。
+           ponytail: 前面几轮反复调不出效果，根因有两个 ——
+           ① 底色取成近中性的浅灰蓝（#EDF0FE / #D5DBFD 叠低透明度光晕），
+              明度够但彩度不够，肉眼看就是"灰"；
+           ② 角度方向靠猜。CSS 角度 0=上、90=右、顺时针，"起点左上、
+              终点右下"是 135deg（不是 45deg / 225deg）。 */
+        background:
+          /* 135deg 才是"起点左上、终点右下"（实测校准：45deg 会把深色甩到
+             右上，135deg 才是右下；CSS 的角度是 0=上、90=右，顺时针）。
+             主体就靠这一条渐变成立，其余两层只是柔化与提亮。
+             ponytail: 用 rgb(var(--x) / a) 而不是 rgba(var(--x), a) ——
+             后者变量展开后是 "rgba(99 102 241, .55)"，空格分隔分量混用
+             逗号 alpha 属于非法语法，会让整条 background 声明作废。 */
+          radial-gradient(ellipse 55% 45% at 18% 12%, rgba(255, 255, 255, 0.60) 0%, rgba(255, 255, 255, 0) 70%),
+          radial-gradient(circle at 88% 16%, rgb(var(--cs-accent-rgb) / 0.34) 0%, rgb(var(--cs-accent-rgb) / 0) 42%),
+          linear-gradient(135deg, #F3F6FF 0%, #A6B4F5 54%, #3A49A6 100%);
+        transition: opacity 0.55s ease-out;
+        z-index: 9999;
+        opacity: 1;
+      }
+      #clawdao-splash.hidden { opacity: 0 !important; visibility: hidden; pointer-events: none; }
+      /* ponytail: transition-only hide is brittle on WKWebView — opacity 完成后强制
+         display:none 兜底，避免「className 有 hidden 但视觉仍在」这种 transition 失败的盲区。 */
+      #clawdao-splash.hidden.fade-done { display: none !important; }
+
+      /* logo — 一次性轻微 scale 入场，但 opacity 始终为 1
+         ponytail: logo.svg 自带圆角与透明留白，外层 box-shadow 会浮在可见图形之外，
+         所以改用 drop-shadow 跟随 alpha 轮廓 — 换图不必回来改这段 CSS。
+         尺寸 140px：SVG 四周各有 ~9.8% 透明留白，可见图形约 112px，与旧 PNG 观感一致。 */
+      .cs-logo-img {
+        width: 140px; height: 140px;
+        filter:
+          /* 白色光晕：logo 自带浅蓝圆角块，落在浅蓝底上会糊在一起。
+             不在背景上加中心白光（那会把整块底色洗成近白），改为给 logo
+             自身一圈白色柔光把边缘"推"出来。 */
+          drop-shadow(0 0 34px rgba(255, 255, 255, 0.90)),
+          drop-shadow(0 14px 28px rgba(37, 62, 190, 0.22)),
+          drop-shadow(0 3px 8px rgba(30, 41, 92, 0.12));
+        animation: cs-pop-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+      }
+      @keyframes cs-pop-in {
+        /* 不动 opacity — 元素始终可见，仅做 scale 弹入 */
+        from { transform: scale(0.85) translateY(6px); }
+        to   { transform: scale(1)    translateY(0); }
+      }
+
+      .cs-title {
+        margin-top: 28px;
+        font-size: 28px; font-weight: 600; color: #FFFFFF;
+        text-shadow: 0 2px 12px rgba(20, 30, 90, 0.40);
+        display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; justify-content: center;
+        /* 不做入场动画 — 默认可见，避免空白 */
+      }
+      .cs-title .cs-brand {
+        position: relative; color: #FFFFFF;
+      }
+      .cs-title .cs-brand svg.cs-underline {
+        position: absolute; left: -2px; right: -2px; bottom: -10px; width: calc(100% + 4px); height: 10px;
+      }
+      .cs-title .cs-rest { color: #FFFFFF; }
+
+      /* 进度条 */
+      .cs-progress {
+        margin-top: 36px; width: 280px; height: 6px;
+        background: rgba(255, 255, 255, 0.28); border-radius: 999px; overflow: visible;
+        box-shadow: 0 1px 6px rgba(20, 30, 90, 0.30);
+        position: relative;
+      }
+      .cs-progress-track { position: absolute; inset: 0; border-radius: 999px; overflow: hidden; }
+      .cs-progress-bar {
+        height: 100%; width: 0%;
+        background: linear-gradient(90deg, #FFFFFF 0%, #E8EDFF 100%);
+        border-radius: 999px;
+        transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 0 14px rgba(255, 255, 255, 0.55);
+      }
+      .cs-progress-tip {
+        position: absolute; top: 50%; left: 0; width: 14px; height: 14px;
+        background: radial-gradient(circle, #FFFFFF 0%, #DCE3FF 60%, transparent 80%);
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        pointer-events: none;
+        opacity: 0;
+      }
+      .cs-progress-tip.visible { opacity: 1; }
+
+      .cs-step {
+        margin-top: 14px; font-size: 13px; color: #E6EBFF; letter-spacing: 0.3px;
+        text-shadow: 0 1px 6px rgba(20, 30, 90, 0.45);
+        min-height: 18px; font-variant-numeric: tabular-nums;
+      }
+
+      /* cs-hint — 启动闸门等待期间的**真因提示**（v1.0.33 fix-33）。
+         以前这块信息只出现在一个独立的「服务未就绪」错误页上，而那个页面
+         已被取消（用户实测：启动弹一整页红色报错，体验像应用坏了）。
+         ⇒ 现在把它降级成欢迎页上的一行小字：说清「在等什么、为什么还没好」，
+            但绝不把用户吓跑。默认不可见（没有提示时 display:none）。 */
+      .cs-hint {
+        display: none;
+        margin: 8px auto 0; max-width: 620px;
+        padding: 6px 12px; border-radius: 8px;
+        background: rgba(20, 30, 90, 0.28);
+        border: 1px solid rgba(230, 235, 255, 0.28);
+        font-size: 11px; line-height: 1.5; color: #E6EBFF;
+        text-align: center;
+        overflow: hidden; text-overflow: ellipsis;
+        word-break: break-all;
+      }
+      .cs-hint.visible {
+        display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+      }
+
+      /* 底部 tagline — 一句话广告语
+         ponytail: 用绝对定位 + left:50% + translateX(-50%) 居中。
+         不做入场动画 — 保持默认可见，避免 translateX(-50%) 被覆盖导致偏移。 */
+      .cs-tagline-bottom {
+        position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%);
+        font-size: 13px; color: #E6EBFF; font-weight: 500;
+        text-shadow: 0 1px 6px rgba(20, 30, 90, 0.45);
+        letter-spacing: 0.3px;
+        white-space: nowrap;
+      }
+      .cs-tagline-bottom .cs-flame {
+        display: inline-block;
+        margin-right: 4px;
+        filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.55));
+      }
+
+      .cs-version {
+        position: absolute; right: 24px; bottom: 14px; font-size: 11px; color: #CBD4FF;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!-- 内联 splash — React 接管前可见，由 src/components/SplashScreen.tsx 接管后淡出。
+         ponytail: 视觉全在此处内联，React 端只做 controller（不重复渲染）。 -->
+    <div id="clawdao-splash" aria-hidden="true">
+      <img class="cs-logo-img" src="/logo.svg" alt="ClawDao" />
+
+      <div class="cs-title">
+        <span class="cs-rest"></span>
+        <span class="cs-brand">
+          ClawDao
+          <!-- 涂鸦式下划线 SVG — 走主题色变量，跟随设置里的主题色 -->
+          <svg class="cs-underline" viewBox="0 0 100 10" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 5 Q 15 1, 30 5 T 60 5 T 98 4" stroke="#DCE3FF" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="cs-rest">亿检智能体，一个软件就够了</span>
+      </div>
+
+      <div class="cs-progress" role="progressbar" aria-label="应用启动进度">
+        <div class="cs-progress-track">
+          <div class="cs-progress-bar" id="cs-progress-bar"></div>
+        </div>
+        <div class="cs-progress-tip" id="cs-progress-tip"></div>
+      </div>
+      <div class="cs-step" id="cs-step">正在初始化…</div>
+      <div class="cs-hint" id="cs-hint"></div>
+
+      <div class="cs-tagline-bottom"><span class="cs-flame">🔥</span>Web3.0时代，唯一留存的纯人类主导的地方！</div>
+
+      <div class="cs-version" id="cs-version"></div>
+    </div>
+
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

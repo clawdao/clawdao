@@ -1,0 +1,8 @@
+{
+  "agents": [
+    "opencode.yml"
+  ],
+  "internal": [
+    "pi.yml"
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "uuid": "clawdao-welcome-first-run",
+  "name": "新用户欢迎引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "/stage",
+  "featureKey": "welcome",
+  "trigger": "auto",
+  "enabled": true,
+  "status": "published",
+  "priority": 100,
+  "audience": { "newUser": true },
+  "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "欢迎来到 ClawDao",
+    "body": "用 1 分钟认识你的数字员工工作台。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "老板页",
+      "description": "这里是你的指挥中心。CEO 会在这里理解目标、拆分任务，并调度数字员工协作。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.stage" }
+    },
+    {
+      "title": "员工",
+      "description": "所有数字员工都在这里待命。点开任意员工即可对话、查看执行过程与产物。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.sessions" }
+    },
+    {
+      "title": "任务",
+      "description": "CEO 每次派工都会自动落一条任务，这里能看到运行 / 排队 / 完成 / 失败的全景。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.taskCenter" }
+    },
+    {
+      "title": "空间",
+      "description": "员工产出的文档、图片、视频和代码都会沉淀在空间里，随时可以继续加工或导出。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.files" }
+    },
+    {
+      "title": "能力",
+      "description": "在这里给员工安装技能与工具，让它们从「会聊天」升级为「能干活」。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.capabilities" }
+    },
+    {
+      "title": "应用",
+      "description": "项目是 ClawDao 的工作单元 —— 一个项目就是一个本地文件夹，CEO 对话、员工会话与产物都隶属于它。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.apps" }
+    },
+    {
+      "title": "发现",
+      "description": "应用市场在这里。浏览并安装数字员工模板与项目，装完就能直接派活。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.discover" }
+    },
+    {
+      "title": "配置大模型",
+      "description": "员工需要连接大模型才能回复。登录 / 注册可领取 100 万 Token，也可以配置自己的 API Key。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.settings" }
+    },
+    {
+      "title": "登录与账号",
+      "description": "点击头像登录 / 注册，管理账号、Token 权益与订阅。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "account.menu" }
+    }
+  ],
+  "tracking": { "event": "onboarding_welcome_tour" }
+}

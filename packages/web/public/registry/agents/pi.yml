@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Agent
+metadata:
+  name: pi
+  displayName: Pi Agent
+  description: "基于 @earendil-works/pi-coding-agent 的原生 Agent 运行时（v0.75.1）。所有数字员工与 CEO 都跑在 Pi session 上。"
+  icon: ""
+  version: "0.75.1"
+  author: "Earendil Works / ClawDao"
+  tags: ["pi", "native", "internal", "ai", "agent"]
+spec:
+  type: "pi"
+  detect:
+    commands: []
+    paths: []
+    envVars: []
+  install:
+    macos: ""
+    linux: ""
+    windows: ""
+  runtime:
+    startCommand: ""
+    healthCheck:
+      http: ""
+      interval: ""
+    env: []

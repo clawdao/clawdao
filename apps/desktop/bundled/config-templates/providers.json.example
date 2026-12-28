@@ -1,0 +1,252 @@
+{
+  "_comment": "ClawDao providers template (plan 006). Copy to ~/.clawdao/providers.json and fill in API keys. The 'providers' array gets merged with Pi's 26 built-in providers (see @earendil-works/pi-ai registerBuiltInApiProviders). To disable a built-in, list it in '_disabledBuiltIns'. To add an OpenAI-compat provider (Bailian, Qianfan, Hunyuan, Doubao, etc.), append a new entry with api='openai-completions' and the upstream baseUrl.",
+  "_disabledBuiltIns": [],
+  "providers": [
+    {
+      "id": "anthropic",
+      "api": "anthropic-messages",
+      "baseUrl": "https://api.anthropic.com",
+      "_apiKey": "${ANTHROPIC_API_KEY}",
+      "models": ["claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5"]
+    },
+    {
+      "id": "openai",
+      "api": "openai-responses",
+      "baseUrl": "https://api.openai.com/v1",
+      "_apiKey": "${OPENAI_API_KEY}",
+      "models": ["gpt-4o", "gpt-4o-mini", "o3", "o4-mini"]
+    },
+    {
+      "id": "moonshotai",
+      "api": "openai-completions",
+      "baseUrl": "https://api.moonshot.ai/v1",
+      "_apiKey": "${MOONSHOT_API_KEY}",
+      "models": ["kimi-k2-0905-preview", "moonshot-v1-128k", "moonshot-v1-32k"]
+    },
+    {
+      "id": "moonshotai-cn",
+      "api": "openai-completions",
+      "baseUrl": "https://api.moonshot.cn/v1",
+      "_apiKey": "${MOONSHOT_API_KEY}",
+      "models": ["kimi-k2-0905-preview", "moonshot-v1-128k"]
+    },
+    {
+      "id": "kimi-coding",
+      "api": "openai-completions",
+      "baseUrl": "https://api.kimi.com/coding/v1",
+      "_apiKey": "${KIMI_API_KEY}",
+      "models": ["kimi-for-coding"]
+    },
+    {
+      "id": "deepseek",
+      "api": "openai-completions",
+      "baseUrl": "https://api.deepseek.com",
+      "_apiKey": "${DEEPSEEK_API_KEY}",
+      "models": ["deepseek-flash", "deepseek-v4-pro"]
+    },
+    {
+      "id": "minimax",
+      "api": "openai-completions",
+      "baseUrl": "https://api.minimax.chat/v1",
+      "_apiKey": "${MINIMAX_API_KEY}",
+      "models": ["MiniMax-Text-01"]
+    },
+    {
+      "id": "minimax-cn",
+      "api": "openai-completions",
+      "baseUrl": "https://api.minimaxi.com/v1",
+      "_apiKey": "${MINIMAX_CN_API_KEY}",
+      "models": ["MiniMax-Text-01"]
+    },
+    {
+      "id": "zai",
+      "api": "openai-completions",
+      "baseUrl": "https://api.z.ai/v1",
+      "_apiKey": "${ZAI_API_KEY}",
+      "models": ["glm-4.6", "glm-4.5", "glm-4.5-air"]
+    },
+    {
+      "id": "google",
+      "api": "google-generative-ai",
+      "baseUrl": "https://generativelanguage.googleapis.com",
+      "_apiKey": "${GEMINI_API_KEY}",
+      "models": ["gemini-2.5-pro", "gemini-2.5-flash"]
+    },
+    {
+      "id": "groq",
+      "api": "openai-completions",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "_apiKey": "${GROQ_API_KEY}",
+      "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+    },
+    {
+      "id": "xai",
+      "api": "openai-completions",
+      "baseUrl": "https://api.x.ai/v1",
+      "_apiKey": "${XAI_API_KEY}",
+      "models": ["grok-3", "grok-3-mini"]
+    },
+    {
+      "id": "openrouter",
+      "api": "openai-completions",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "_apiKey": "${OPENROUTER_API_KEY}",
+      "models": ["anthropic/claude-sonnet-4", "openai/gpt-4o"]
+    },
+    {
+      "id": "together",
+      "api": "openai-completions",
+      "baseUrl": "https://api.together.xyz/v1",
+      "_apiKey": "${TOGETHER_API_KEY}",
+      "models": ["meta-llama/Llama-3.3-70B-Instruct-Turbo"]
+    },
+    {
+      "id": "fireworks",
+      "api": "openai-completions",
+      "baseUrl": "https://api.fireworks.ai/inference/v1",
+      "_apiKey": "${FIREWORKS_API_KEY}",
+      "models": ["accounts/fireworks/models/llama-v3p3-70b-instruct"]
+    },
+    {
+      "id": "cerebras",
+      "api": "openai-completions",
+      "baseUrl": "https://api.cerebras.ai/v1",
+      "_apiKey": "${CEREBRAS_API_KEY}",
+      "models": ["llama-3.3-70b"]
+    },
+    {
+      "id": "mistral",
+      "api": "openai-completions",
+      "baseUrl": "https://api.mistral.ai/v1",
+      "_apiKey": "${MISTRAL_API_KEY}",
+      "models": ["mistral-large-latest", "mistral-small-latest"]
+    },
+    {
+      "id": "huggingface",
+      "api": "openai-completions",
+      "baseUrl": "https://api-inference.huggingface.co/v1",
+      "_apiKey": "${HF_TOKEN}",
+      "models": ["meta-llama/Llama-3.3-70B-Instruct"]
+    },
+    {
+      "id": "opencode",
+      "api": "openai-completions",
+      "baseUrl": "https://opencode.ai/zen/v1",
+      "_apiKey": "${OPENCODE_API_KEY}",
+      "models": ["big-pickle", "gpt-5", "claude-sonnet-4-5"]
+    },
+    {
+      "id": "github-copilot",
+      "api": "openai-completions",
+      "baseUrl": "https://api.githubcopilot.com",
+      "_apiKey": "${GITHUB_COPILOT_TOKEN}",
+      "models": ["gpt-4o", "claude-3.5-sonnet"]
+    },
+    {
+      "id": "amazon-bedrock",
+      "api": "bedrock-converse-stream",
+      "baseUrl": "https://bedrock-runtime.us-east-1.amazonaws.com",
+      "_apiKey": "${AWS_BEARER_TOKEN_BEDROCK}",
+      "models": ["anthropic.claude-sonnet-4-20250514-v1:0"]
+    },
+    {
+      "id": "azure-openai-responses",
+      "api": "openai-responses",
+      "baseUrl": "${AZURE_OPENAI_ENDPOINT}",
+      "_apiKey": "${AZURE_OPENAI_API_KEY}",
+      "models": ["gpt-4o", "gpt-4o-mini"]
+    },
+    {
+      "id": "cloudflare-ai-gateway",
+      "api": "openai-completions",
+      "baseUrl": "${CLOUDFLARE_AI_GATEWAY_BASE_URL}",
+      "_apiKey": "${CLOUDFLARE_API_KEY}",
+      "models": ["anthropic/claude-sonnet-4", "openai/gpt-4o"]
+    },
+    {
+      "id": "cloudflare-workers-ai",
+      "api": "openai-completions",
+      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1",
+      "_apiKey": "${CLOUDFLARE_API_KEY}",
+      "models": ["@cf/meta/llama-3.3-70b-instruct-fp8-fast"]
+    },
+    {
+      "id": "vercel-ai-gateway",
+      "api": "openai-completions",
+      "baseUrl": "https://ai-gateway.vercel.sh/v1",
+      "_apiKey": "${AI_GATEWAY_API_KEY}",
+      "models": ["anthropic/claude-sonnet-4", "openai/gpt-4o"]
+    },
+    {
+      "id": "xiaomi",
+      "api": "openai-completions",
+      "baseUrl": "https://api.xiaomimimo.com/v1",
+      "_apiKey": "${XIAOMI_API_KEY}",
+      "models": ["mimo-v2-flash"]
+    },
+    {
+      "_comment": "OpenAI-compat shims for 国内 providers not in pi-ai's 26 built-ins. Set _apiKey and you're done.",
+      "id": "bailian",
+      "api": "openai-completions",
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "_apiKey": "${DASHSCOPE_API_KEY}",
+      "models": ["qwen-plus", "qwen-turbo", "qwen-max", "qwen-coder-plus"]
+    },
+    {
+      "id": "qianfan",
+      "api": "openai-completions",
+      "baseUrl": "https://qianfan.baidubce.com/v2",
+      "_apiKey": "${QIANFAN_API_KEY}",
+      "models": ["ernie-4.5-8k", "ernie-3.5-8k"]
+    },
+    {
+      "id": "hunyuan",
+      "api": "openai-completions",
+      "baseUrl": "https://api.hunyuan.tencent.com/v1",
+      "_apiKey": "${HUNYUAN_API_KEY}",
+      "models": ["hunyuan-pro", "hunyuan-standard"]
+    },
+    {
+      "id": "doubao",
+      "api": "openai-completions",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+      "_apiKey": "${ARK_API_KEY}",
+      "models": ["doubao-pro-32k", "doubao-lite-32k"]
+    },
+    {
+      "id": "spark",
+      "api": "openai-completions",
+      "baseUrl": "https://spark-api-open.xf-yun.com/v1",
+      "_apiKey": "${SPARK_API_KEY}",
+      "models": ["generalv3.5", "generalv3"]
+    },
+    {
+      "id": "sensetime",
+      "api": "openai-completions",
+      "baseUrl": "https://api.sensenova.cn/compatible-mode/v1",
+      "_apiKey": "${SENSENOVA_API_KEY}",
+      "models": ["SenseChat-5", "SenseChat-5-Code"]
+    },
+    {
+      "id": "stepfun",
+      "api": "openai-completions",
+      "baseUrl": "https://api.stepfun.com/v1",
+      "_apiKey": "${STEPFUN_API_KEY}",
+      "models": ["step-1-8k", "step-1-flash"]
+    },
+    {
+      "id": "yi",
+      "api": "openai-completions",
+      "baseUrl": "https://api.lingyiwanwu.com/v1",
+      "_apiKey": "${YI_API_KEY}",
+      "models": ["yi-large", "yi-medium"]
+    },
+    {
+      "id": "minimax-abab",
+      "api": "openai-completions",
+      "baseUrl": "https://api.minimax.io/v1",
+      "_apiKey": "${ABAB_API_KEY}",
+      "models": ["abab6.5s-chat", "abab6.5g-chat"]
+    }
+  ]
+}

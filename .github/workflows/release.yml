@@ -1,0 +1,661 @@
+name: Release
+
+# Trigger: a `vX.Y.Z` tag, or manual dispatch with --version input.
+# Tag push assumes root package.json is already at X.Y.Z (you bumped it
+# locally and pushed the commit before tagging). Manual dispatch lets
+# CI dry-run the full flow without cutting a tag.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (e.g. 1.0.27); must match root package.json"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Reusable env block for both jobs — single source of truth for secret
+# names. Defaults mirror what scripts/lib/s3-client.mjs already falls
+# back to, so we only need to set overrides if the bucket/region change.
+# Apple secrets are mac-only; the Mac job re-declares them inline.
+# CLAWDAO_GH_RELEASES_TOKEN (v1.0.30+): GH App private key (PEM body)
+# used by the clawdao-releases mirror publish step on each platform
+# job. The token is regenerated per-job by
+# actions/create-github-app-token@v1 and is scoped to contents:write
+# on clawdao/clawdao-releases only (least privilege).
+env:
+  CLAWDAO_S3_REGION: ${{ vars.CLAWDAO_S3_REGION || 'cn-north-1' }}
+  CLAWDAO_S3_BUCKET: ${{ vars.CLAWDAO_S3_BUCKET || 'ddn-hub' }}
+  CLAWDAO_S3_PREFIX: ${{ vars.CLAWDAO_S3_PREFIX || 'clawdao' }}
+  # S3-compatible endpoint (limschain.com is a custom S3 service, NOT real
+  # AWS). Without this env var, the AWS SDK tries to hit
+  # `https://ddn-hub.s3.ap-southeast-1.amazonaws.com/` and fails with
+  # `UnknownError` deep inside PutObject (the 2026-09 v1.0.29-rc1
+  # Windows + Linux jobs hit this). v1.0.27 ship avoided it because
+  # it was built locally with the var set in .env.production.local;
+  # CI had no equivalent — a config-drift bug exposed by the first
+  # CI-driven multi-mirror release.
+  #
+  # ⚠️ 2026-11-13 —— **这里只是「单镜像回退」用的扁平变量**。
+  #   真正的发布拓扑（S3 只有七牛云一个镜像；GitHub Pages 走 git push）在
+  #   **仓库里的 `.env.production`**（`CLAWDAO_S3_MIRRORS_JSON`）⇒
+  #   CI 跑在仓库 checkout 上 ⇒ 自动继承那份拓扑，不需要在这里重复。
+  #   ⛔ 注意 env 文件优先于 process.env ⇒ 本文件里的扁平变量**只在
+  #   `.env.production` 没有对应键时**才生效。
+  CLAWDAO_S3_ENDPOINT: ${{ vars.CLAWDAO_S3_ENDPOINT || 'https://s3-cn-north-1.qiniucs.com' }}
+  # 客户端端点清单（主 → 备）。Tauri 2 依次尝试，404 会跳过继续下一个。
+  # 主 = 七牛云（绑定域名，桶名不在路径里）；备 = GitHub Pages（仓库根清单）。
+  CLAWDAO_UPDATE_MIRRORS: ${{ vars.CLAWDAO_UPDATE_MIRRORS || 'https://s3.limschain.com/clawdao,https://clawdao.github.io/clawdao-releases' }}
+  # 主镜像的**公共读基址**（产物下载 URL 前缀）——七牛云是绑定域名形态，桶名不在路径里。
+  CLAWDAO_UPDATE_BASE_URL: ${{ vars.CLAWDAO_UPDATE_BASE_URL || 'https://s3.limschain.com/clawdao' }}
+  # 七牛云 AK/SK（掩码变量）—— 这是**唯一**的 S3 发布镜像的凭据；
+  # 没配 ⇒ 该镜像被跳过（并打印告警），没有任何 S3 镜像拿到产物时发布**中止**。
+  CLAWDAO_QINIU_ACCESS_KEY_ID: ${{ secrets.CLAWDAO_QINIU_ACCESS_KEY_ID }}
+  CLAWDAO_QINIU_SECRET_ACCESS_KEY: ${{ secrets.CLAWDAO_QINIU_SECRET_ACCESS_KEY }}
+  CLAWDAO_AWS_ACCESS_KEY_ID: ${{ secrets.CLAWDAO_AWS_ACCESS_KEY_ID }}
+  CLAWDAO_AWS_SECRET_ACCESS_KEY: ${{ secrets.CLAWDAO_AWS_SECRET_ACCESS_KEY }}
+  UPDATER_KEY_B64: ${{ secrets.UPDATER_KEY_B64 }}
+  UPDATER_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
+  # Tauri 2's `tauri build` signing step needs the same minisign key
+  # under its own env-var name. The key is the same as UPDATER_KEY_B64
+  # (base64 of the `minisign -G` private-key text file); only the env-var
+  # name differs. `tauri build` signs the bundle and emits a .sig next
+  # to the .app.tar.gz — generate-manifest.mjs later picks that .sig
+  # up and embeds it in the manifest (the `--sign` flag in CI only
+  # re-signs if no .sig is present).
+  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATER_KEY_B64 }}
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
+  CLAWDAO_GH_RELEASES_TOKEN: ${{ secrets.CLAWDAO_GH_RELEASES_TOKEN }}
+  CLAWDAO_GH_RELEASES_REPO: ${{ vars.CLAWDAO_GH_RELEASES_REPO || 'clawdao/clawdao-releases' }}
+
+jobs:
+  # ── Pre-flight: 4-way minisign key consistency check ──
+  # Runs BEFORE any platform build. The 4 sources of minisign key
+  # material must agree or the release will silently produce a binary
+  # that fails auto-update at runtime. See docs/audits/2026-08-24-
+  # updater-key-postmortem-audit-report.md for the 2026-08-16 Key B
+  # incident (commit fefb73b4 silently broke 1.0.26 client auto-update).
+  # We use macos-latest because it has `minisign` available via brew
+  # in <1 minute; the script itself is cross-platform. CI mode
+  # verifies 3 of the 4 sources (tauri.conf.json pubkey, committed
+  # updater_key.pub, UPDATER_KEY_B64 env) and skips the local
+  # private key (gitignored, dev-only) — see verify-updater-key.mjs
+  # header for the exact skip semantics.
+  verify-keys:
+    name: Pre-flight 4-way key check
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install minisign
+        run: brew install minisign
+      - name: 4-way key check
+        env:
+          UPDATER_KEY_B64: ${{ secrets.UPDATER_KEY_B64 }}
+          UPDATER_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
+          CLAWDAO_REQUIRE_UPDATER_KEY: "1"
+        run: node apps/desktop/scripts/lib/verify-updater-key.mjs
+
+  # ── Pre-flight: GH Actions secrets + variables check ──
+  # Runs BEFORE any platform build. Centralizes the "did you remember
+  # to set X in /settings/secrets/actions vs /settings/variables/actions"
+  # check. The 2026-09 v1.0.29-rc1 dry-run hit "Input required and not
+  # supplied: app-id" three times in a row because the user set
+  # CLAWDAO_RELEASES_APP_ID as a secret instead of a variable — both
+  # failures produced the same opaque error. This job reads every
+  # secret AND every variable the workflow consumes into the env,
+  # then bash-checks each one. If any required entry is missing, the
+  # job lists ALL missing entries in a single error message (no more
+  # "fix one, run again, hit the next" cycle).
+  #
+  # Use ubuntu-latest: this is pure env-var validation, no
+  # mac/win/linux-specific tooling needed. Runs in <2 seconds.
+  verify-release-config:
+    name: Pre-flight GH Actions config check
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate all required secrets + variables
+        env:
+          # Secrets — every name referenced via ${{ secrets.* }} in
+          # release.yml MUST appear here. We read them into env
+          # purely to test for empty — never log their values.
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          CLAWDAO_AWS_ACCESS_KEY_ID: ${{ secrets.CLAWDAO_AWS_ACCESS_KEY_ID }}
+          CLAWDAO_AWS_SECRET_ACCESS_KEY: ${{ secrets.CLAWDAO_AWS_SECRET_ACCESS_KEY }}
+          CLAWDAO_GH_RELEASES_TOKEN: ${{ secrets.CLAWDAO_GH_RELEASES_TOKEN }}
+          UPDATER_KEY_B64: ${{ secrets.UPDATER_KEY_B64 }}
+          UPDATER_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
+          # Variables — every name referenced via ${{ vars.* }} in
+          # release.yml. CLAWDAO_RELEASES_APP_ID has no default; the
+          # rest have a `||` fallback in the workflow but are still
+          # checked here so the user knows the default is being used.
+          CLAWDAO_RELEASES_APP_ID: ${{ vars.CLAWDAO_RELEASES_APP_ID }}
+          CLAWDAO_GH_RELEASES_REPO: ${{ vars.CLAWDAO_GH_RELEASES_REPO }}
+          CLAWDAO_S3_REGION: ${{ vars.CLAWDAO_S3_REGION }}
+          CLAWDAO_S3_BUCKET: ${{ vars.CLAWDAO_S3_BUCKET }}
+          CLAWDAO_S3_PREFIX: ${{ vars.CLAWDAO_S3_PREFIX }}
+          CLAWDAO_S3_ENDPOINT: ${{ vars.CLAWDAO_S3_ENDPOINT }}
+          CLAWDAO_UPDATE_MIRRORS: ${{ vars.CLAWDAO_UPDATE_MIRRORS }}
+          CLAWDAO_UPDATE_BASE_URL: ${{ vars.CLAWDAO_UPDATE_BASE_URL }}
+        run: |
+          set -u
+          MISSING=()
+          # REQUIRED secrets (no default in the workflow — release
+          # would silently fail or skip a critical step).
+          for v in APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID \
+                   MACOS_CERT_P12 MACOS_CERT_PASSWORD KEYCHAIN_PASSWORD \
+                   CLAWDAO_AWS_ACCESS_KEY_ID CLAWDAO_AWS_SECRET_ACCESS_KEY \
+                   CLAWDAO_GH_RELEASES_TOKEN \
+                   UPDATER_KEY_B64 UPDATER_KEY_PASSWORD; do
+            if [ -z "${!v:-}" ]; then
+              MISSING+=("secrets.$v")
+            fi
+          done
+          # REQUIRED variables (no default).
+          for v in CLAWDAO_RELEASES_APP_ID; do
+            if [ -z "${!v:-}" ]; then
+              MISSING+=("vars.$v")
+            fi
+          done
+          # OPTIONAL variables (have a || fallback in release.yml).
+          # We don't fail on these, but we do report which fallbacks
+          # are in use so the user can decide whether to set the
+          # proper override.
+          OPTIONAL_USING_DEFAULT=()
+          for v in CLAWDAO_GH_RELEASES_REPO CLAWDAO_S3_REGION \
+                   CLAWDAO_S3_BUCKET CLAWDAO_S3_PREFIX \
+                   CLAWDAO_S3_ENDPOINT CLAWDAO_UPDATE_MIRRORS \
+                   CLAWDAO_UPDATE_BASE_URL; do
+            if [ -z "${!v:-}" ]; then
+              OPTIONAL_USING_DEFAULT+=("vars.$v")
+            fi
+          done
+
+          if [ ${#OPTIONAL_USING_DEFAULT[@]} -gt 0 ]; then
+            echo "::notice::Using workflow defaults for: ${OPTIONAL_USING_DEFAULT[*]}"
+            echo "  (these have || fallbacks in release.yml — OK, but"
+            echo "   you may want to set them as Variables for explicit"
+            echo "   control. See docs/guides/releases/3-multi-mirror-setup.md.)"
+          fi
+
+          if [ ${#MISSING[@]} -gt 0 ]; then
+            echo "::error::Missing required GH Actions configuration:"
+            for m in "${MISSING[@]}"; do
+              echo "  - $m"
+            done
+            echo ""
+            echo "Fix locations:"
+            echo "  secrets.* → https://github.com/clawdao/clawdao/settings/secrets/actions (Repository secrets)"
+            echo "  vars.*    → https://github.com/clawdao/clawdao/settings/variables/actions (Repository variables)"
+            echo ""
+            echo "Note: CLAWDAO_RELEASES_APP_ID is a VARIABLE (not a secret)."
+            echo "It's the numeric App ID of the clawdao-releases-bot GH App —"
+            echo "find it at https://github.com/settings/apps → clawdao-releases-bot → 'App ID'."
+            echo ""
+            echo "Full setup checklist: docs/guides/releases/3-multi-mirror-setup.md §3-§5"
+            exit 1
+          fi
+          echo "✓ All required GH Actions config entries are present"
+
+  # ── Pre-flight: build tools presence check (per platform) ──
+  # Runs BEFORE any platform build (in <5s). The 2026-09 v1.0.29
+  # Win job hit "'minisign' is not recognized as an internal or
+  # external command" inside the 30-min build — a 30-min round
+  # trip to discover a missing binary. The verify-release-config
+  # job covers config (secrets + variables); this job covers TOOLS
+  # (binaries that the build itself invokes — minisign for
+  # sign+verify, cargo for the Rust compile, pkg-config for the
+  # Linux C-dep scan, etc.).
+  #
+  # Each platform job has its own toolchain install step
+  # (brew/choco/apt) but those installs don't add the binary to
+  # PATH for subsequent steps reliably on all runner images — esp.
+  # cross-shell PATH propagation on Windows. This job uses
+  # `command -v` (not `which`) to do a robust lookup, and on miss
+  # prints a per-platform install command so the user can fix it
+  # without reading docs. Total runtime: <2s per platform.
+  verify-build-env-mac:
+    name: Pre-flight build tools (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 1
+    steps:
+      - name: Check macOS build tools
+        run: |
+          MISSING=""
+          for tool in minisign cargo zig git; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              MISSING="$MISSING $tool"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing macOS build tools:$MISSING"
+            echo "Fix on the runner image: brew install$MISSING"
+            echo "Or in the local dev box: brew install$MISSING (after \`brew update\`)"
+            exit 1
+          fi
+          echo "✓ macOS build tools present (minisign, cargo, zig, git)"
+
+      # ⚠️ 这个脚本此前**零调用方** —— 定义在 apps/desktop/package.json 的
+      #   `verify:signing` 里，但 test.yml / release.yml 都没调过它。
+      #   而它校验的东西 `verify-release-config` 只查「存在」，**不查格式**：
+      #   邮箱格式、Team ID 是否 10 位大写字母数字、P12 / minisign key 是否
+      #   真的是 base64、密钥口令是否 ≥ 8 位 —— 后三种「存在但格式错」的
+      #   情况只有它能提前抓到。
+      #   放 release.yml（不是 test.yml）：它依赖 Apple 密钥，那些 secret
+      #   只在发布 job 里有；放 test.yml 必然每次红。
+      #   放 macOS preflight 里：与 build-mac 同一个 runner，且**赶在**
+      #   那次 5~15 分钟的 Tauri 构建之前失败，省掉一整轮 CI 周期。
+      #   值只注入 env 供校验，脚本只打印「缺哪个/为什么」，不打印值。
+      - name: Verify Apple signing credentials
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          UPDATER_KEY_B64: ${{ secrets.UPDATER_KEY_B64 }}
+          UPDATER_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
+        run: yarn workspace @clawdao/desktop run verify:signing
+
+  verify-build-env-win:
+    name: Pre-flight build tools (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 1
+    steps:
+      # `command -v` is shell-portable; works in both bash and
+      # powershell contexts. The choco install step later in the
+      # build-win job adds minisign to PATH for THAT step's shell,
+      # but the verify-updater-key.mjs Node child process may
+      # spawn a different shell — so we pre-check here, fail-fast
+      # if the PATH isn't right, AND keep the resolveMinisignPath
+      # fallback inside verify-updater-key.mjs as a defense-in-depth.
+      - name: Check Windows build tools
+        shell: bash
+        run: |
+          MISSING=""
+          for tool in minisign cargo git; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              MISSING="$MISSING $tool"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing Windows build tools:$MISSING"
+            echo "Fix on the runner: choco install -y$MISSING"
+            exit 1
+          fi
+          echo "✓ Windows build tools present (minisign, cargo, git)"
+
+  verify-build-env-linux:
+    name: Pre-flight build tools (Linux)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 1
+    steps:
+      - name: Check Linux build tools
+        run: |
+          MISSING=""
+          for tool in minisign cargo pkg-config git; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              MISSING="$MISSING $tool"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing Linux build tools:$MISSING"
+            echo "Fix on the runner: sudo apt-get install -y$MISSING"
+            exit 1
+          fi
+          echo "✓ Linux build tools present (minisign, cargo, pkg-config, git)"
+
+  # ── macOS: arm64 + x64 + universal, signed + notarized ──
+  # Each arch goes through notarize-macos.sh; with 3 archs worst-case
+  # notarize budget is ~3h, so 4h matches CLAWDAO_RELEASE_BUILD_TIMEOUT_MS
+  # in scripts/local-build-and-release.cjs. This job also signs +
+  # uploads the per-version manifest (mac goes first per the doc's
+  # multi-host flow; the win job below re-runs with --skip-existing
+  # so it picks up win bundles without re-signing from scratch).
+  build-mac:
+    needs: [verify-keys, verify-release-config, verify-build-env-mac]
+
+    name: Build & release (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 240
+    env:
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "::notice::Building version $VERSION"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Activate Yarn 1.22.22
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache cargo + target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-mac-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-mac-
+
+      - name: Install macOS build deps
+        run: |
+          brew install minisign zig
+          cargo install --locked cargo-zigbuild
+
+      - name: yarn install
+        run: yarn install --frozen-lockfile
+
+      - name: Build (arm64 + x64 + universal, notarized)
+        run: yarn build --notarization
+
+      - name: Publish mac artifacts (GitHub)
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-mac-${{ steps.version.outputs.VERSION }}
+          path: release/${{ steps.version.outputs.VERSION }}/
+          if-no-files-found: error
+
+      - name: Upload mac bundles to S3
+        run: yarn upload-release --platform mac --version ${{ steps.version.outputs.VERSION }}
+
+      - name: Generate & sign manifest
+        run: yarn generate-manifest --version ${{ steps.version.outputs.VERSION }} --sign --upload
+
+      # v1.0.30+: push the mac bundles + a GH-Pages-shaped manifest to
+      # the clawdao-releases GitHub Pages mirror, so Tauri 2 clients
+      # have a fallback endpoint when the S3 limschain.com primary is down.
+      # The script generates a short-lived token from the GH App
+      # private key (CLAWDAO_GH_RELEASES_TOKEN) — no long-lived token
+      # ever sits in CI.
+      # Fail-fast check for the GH App config. The
+      # `actions/create-github-app-token@v1` step below would
+      # otherwise fail with the opaque "Input required and not
+      # supplied: app-id" — the same error you get when `permission:`
+      # is misspelled (see commit b2f0f0df). Two failure modes, one
+      # error message — confusing. This pre-check explicitly
+      # validates the Repository-level VARIABLE (not secret) and
+      # gives the user a URL to fix it at.
+      - name: Generate GH App token (mirror push)
+        if: hashFiles('release/${{ steps.version.outputs.VERSION }}/ClawDao_*.app.tar.gz') != ''
+        uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ vars.CLAWDAO_RELEASES_APP_ID }}
+          private-key: ${{ secrets.CLAWDAO_GH_RELEASES_TOKEN }}
+          owner: clawdao
+          repositories: clawdao-releases
+          permission-contents: write
+
+      - name: Push mac bundles to GH Pages mirror
+        if: hashFiles('release/${{ steps.version.outputs.VERSION }}/ClawDao_*.app.tar.gz') != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: yarn publish-clawdao-releases --version ${{ steps.version.outputs.VERSION }} --platform mac
+
+  # ── Windows: x64 + arm64 installers (exe + msi) ──
+  # No notarization; WebView2 is auto-bootstrapped by Tauri's bundle.
+  # UPDATER_KEY_* is required (tauri.conf.json has a pubkey; without
+  # the private key env tauri aborts with "A public key has been
+  # found, but no private key." — see build-desktop.mjs header).
+  build-win:
+    needs: [verify-keys, verify-release-config, verify-build-env-win]
+
+    name: Build & release (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "::notice::Building version $VERSION"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Activate Yarn 1.22.22
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
+
+      - name: Cache cargo + target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-win-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-win-
+
+      - name: Install minisign
+        shell: bash
+        run: choco install -y minisign
+
+      - name: yarn install
+        run: yarn install --frozen-lockfile
+
+      - name: Build (x64 + arm64)
+        run: yarn build
+
+      - name: Publish win artifacts (GitHub)
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-win-${{ steps.version.outputs.VERSION }}
+          path: release/${{ steps.version.outputs.VERSION }}/
+          if-no-files-found: error
+
+      - name: Upload win bundles to S3 (skip already-uploaded)
+        shell: bash
+        run: yarn upload-release --platform win --version ${{ steps.version.outputs.VERSION }} --skip-existing
+
+      - name: Regenerate manifest (skip-existing)
+        shell: bash
+        run: yarn generate-manifest --version ${{ steps.version.outputs.VERSION }} --sign --upload --skip-existing
+
+      # v1.0.30+: same as the mac job above — push the win bundles +
+      # a GH-Pages-shaped manifest to the mirror.
+      - name: Generate GH App token (mirror push)
+        if: hashFiles('release/${{ steps.version.outputs.VERSION }}/ClawDao_*x64-setup.exe') != ''
+        uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ vars.CLAWDAO_RELEASES_APP_ID }}
+          private-key: ${{ secrets.CLAWDAO_GH_RELEASES_TOKEN }}
+          owner: clawdao
+          repositories: clawdao-releases
+          permission-contents: write
+
+      - name: Push win bundles to GH Pages mirror
+        if: hashFiles('release/${{ steps.version.outputs.VERSION }}/ClawDao_*x64-setup.exe') != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        shell: bash
+        run: yarn publish-clawdao-releases --version ${{ steps.version.outputs.VERSION }} --platform win
+
+  # ── Linux: x86_64 (.deb + .AppImage) ──
+  # First time the Linux job lands in release.yml (v1.0.30). Runs on
+  # ubuntu-22.04 with the system deps Tauri 2 needs (webkit2gtk-4.1,
+  # libayatana-appindicator3, librsvg2, libsoup-3.0). The system-deps
+  # apt-get list mirrors scripts/lib/vm-bootstrap.sh so a local Linux
+  # VM build and the CI build use the same dependencies.
+  build-linux:
+    needs: [verify-keys, verify-release-config, verify-build-env-linux]
+
+    name: Build & release (Linux)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "::notice::Building version $VERSION"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Activate Yarn 1.22.22
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Cache cargo + target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-linux-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-linux-
+
+      - name: Install Linux system deps
+        # Tauri 2 webkit2gtk-4.1 stack. The pkg-config + build-essential
+        # + file + wget are required for the Rust build to find the
+        # .pc files and produce valid binary metadata.
+        #
+        # libasound2-dev provides alsa.pc — required by the `alsa-sys`
+        # build script (a transitive dep of `cpal` 0.15, which the
+        # voice/wakeword stack pulls in). The 2026-09 v1.0.29-rc1
+        # dry-run hit `Package alsa was not found in the pkg-config
+        # search path` because this dep was missing.
+        #
+        # minisign is NOT in jammy/main — it lives in jammy/universe.
+        # The GH Actions ubuntu-22.04 runner image has main enabled
+        # but not universe, AND `add-apt-repository universe` does not
+        # work reliably on this image (the runner uses a custom
+        # /etc/apt/apt-mirrors.txt that overrides the default sources,
+        # so add-apt-repository modifies the wrong file). The
+        # previous attempt with add-apt-repository failed with
+        # "E: Unable to locate package minisign" even after the
+        # `add-apt-repository` step appeared to succeed.
+        #
+        # Workaround: download the .deb directly from the jammy pool
+        # and install with apt (which resolves dependencies via the
+        # main repos that ARE configured). The .deb URL is stable
+        # for the lifetime of jammy. zip + unzip are in jammy/main
+        # and install fine via apt.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libasound2-dev \
+            build-essential \
+            file \
+            wget \
+            pkg-config \
+            libssl-dev \
+            zip \
+            unzip
+          # Direct .deb install for minisign (jammy/universe). Bypasses
+          # the broken add-apt-repository path on the runner image.
+          wget -qO /tmp/minisign.deb \
+            http://azure.archive.ubuntu.com/ubuntu/pool/universe/m/minisign/minisign_0.12-1build1_amd64.deb
+          sudo apt-get install -y /tmp/minisign.deb
+          minisign -v 2>&1 | head -1 || echo "(minisign not in PATH but installed)"
+
+      - name: yarn install
+        run: yarn install --frozen-lockfile
+
+      - name: Build (x86_64)
+        run: yarn build:linux
+
+      - name: Publish linux artifacts (GitHub)
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ steps.version.outputs.VERSION }}
+          path: release/${{ steps.version.outputs.VERSION }}/
+          if-no-files-found: error
+
+      - name: Upload linux bundles to S3 (skip already-uploaded)
+        run: yarn upload-release --platform linux --version ${{ steps.version.outputs.VERSION }} --skip-existing
+
+      - name: Regenerate manifest (skip-existing)
+        run: yarn generate-manifest --version ${{ steps.version.outputs.VERSION }} --sign --upload --skip-existing
+
+      # v1.0.30+: push the linux bundles + a GH-Pages-shaped manifest
+      # to the mirror.
+      - name: Generate GH App token (mirror push)
+        if: hashFiles('release/${{ steps.version.outputs.VERSION }}/clawdao_*amd64.deb') != ''
+        uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ vars.CLAWDAO_RELEASES_APP_ID }}
+          private-key: ${{ secrets.CLAWDAO_GH_RELEASES_TOKEN }}
+          owner: clawdao
+          repositories: clawdao-releases
+          permission-contents: write
+
+      - name: Push linux bundles to GH Pages mirror
+        if: hashFiles('release/${{ steps.version.outputs.VERSION }}/clawdao_*amd64.deb') != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: yarn publish-clawdao-releases --version ${{ steps.version.outputs.VERSION }} --platform linux

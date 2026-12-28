@@ -1,0 +1,40 @@
+{
+  "uuid": "clawdao-tab-discover",
+  "name": "发现页引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "/discover",
+  "featureKey": "discover",
+  "trigger": "auto",
+  "enabled": true,
+  "status": "published",
+  "priority": 80,
+  "audience": {},
+  "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "发现（应用市场）怎么用",
+    "body": "浏览并安装数字员工模板与项目。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "应用市场",
+      "description": "这是内嵌的 DDN-Hub 市场页面。浏览数字员工模板与项目，安装后即可在本机使用。",
+      "placement": "bottom",
+      "target": { "kind": "dataGuideId", "value": "discover.market" }
+    },
+    {
+      "title": "在市场里完成安装",
+      "description": "浏览、查看详情、安装整套流程都在这个市场页面内部完成 —— 安装会落成一个本地项目，随后出现在「应用」页。",
+      "placement": "bottom",
+      "target": { "kind": "dataGuideId", "value": "discover.install" }
+    },
+    {
+      "title": "发现 → 应用 的闭环",
+      "description": "在市场里看 → 安装 → 回到「应用」打开并派活。这是数字员工上线最常见的一条路径。",
+      "placement": "top",
+      "target": { "kind": "dataGuideId", "value": "discover.note" }
+    }
+  ],
+  "tracking": { "event": "onboarding_tab_discover_tour" }
+}

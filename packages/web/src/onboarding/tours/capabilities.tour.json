@@ -1,0 +1,58 @@
+{
+  "uuid": "clawdao-tab-capabilities",
+  "name": "能力页引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "/capabilities",
+  "featureKey": "capabilities",
+  "trigger": "auto",
+  "enabled": true,
+  "status": "published",
+  "priority": 80,
+  "audience": {},
+  "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "能力中心怎么用",
+    "body": "让员工从「会聊天」升级为「能干活」。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "五个能力面",
+      "description": "员工决定做什么，技能决定员工会不会做，MCP 决定它能连什么外部工具，记忆决定它记住什么，梦境负责巩固记忆。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "capabilities.tabs" }
+    },
+    {
+      "title": "员工",
+      "description": "员工模板库。选一个模板快速创建数字员工，或从空白开始定义它的人格与能力。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "capabilities.tabStaff" }
+    },
+    {
+      "title": "技能",
+      "description": "给员工安装技能包。支持导入本地技能目录，安装后员工即可调用该技能提供的脚本与说明。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "capabilities.tabSkills" }
+    },
+    {
+      "title": "MCP 服务",
+      "description": "接入外部工具服务，支持 stdio / SSE / Streamable HTTP 三种传输方式。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "capabilities.tabMcp" }
+    },
+    {
+      "title": "记忆",
+      "description": "员工的长期记忆。可手动写入，也可由员工在执行中自主沉淀。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "capabilities.tabMemory" }
+    },
+    {
+      "title": "梦境",
+      "description": "记忆巩固：离线把零散记忆反思、归并、晋升为长期记忆。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "capabilities.tabDreaming" }
+    }
+  ],
+  "tracking": { "event": "onboarding_tab_capabilities_tour" }
+}

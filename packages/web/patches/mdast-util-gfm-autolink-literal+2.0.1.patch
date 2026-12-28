@@ -1,0 +1,36 @@
+diff --git a/node_modules/mdast-util-gfm-autolink-literal/lib/index.js b/node_modules/mdast-util-gfm-autolink-literal/lib/index.js
+index c5ca771..e9ac71a 100644
+--- a/node_modules/mdast-util-gfm-autolink-literal/lib/index.js
++++ b/node_modules/mdast-util-gfm-autolink-literal/lib/index.js
+@@ -132,7 +132,7 @@ function transformGfmAutolinkLiterals(tree) {
+     tree,
+     [
+       [/(https?:\/\/|www(?=\.))([-.\w]+)([^ \t\r\n]*)/gi, findUrl],
+-      [/(?<=^|\s|\p{P}|\p{S})([-.\w+]+)@([-\w]+(?:\.[-\w]+)+)/gu, findEmail]
++      [/(^|\s|\p{P}|\p{S})([-.\w+]+)@([-\w]+(?:\.[-\w]+)+)/gu, findEmail]
+     ],
+     {ignore: ['link', 'linkReference']}
+   )
+@@ -194,10 +194,19 @@ function findUrl(_, protocol, domain, path, match) {
+  * @param {RegExpMatchObject} match
+  * @returns {Link | false}
+  */
+-function findEmail(_, atext, label, match) {
++function findEmail(_, lead, atext, label, match) {
+   if (
+-    // Not an expected previous character.
+-    !previous(match, true) ||
++    // v1.0.25-pi patch: replaced the `(?<=^|\s|\p{P}|\p{S})` lookbehind with a
++    // `(^|\s|\p{P}|\p{S})` capture group so the regex parses on macOS 13 /
++    // Safari 16.0-16.3 (lookbehind landed in Safari 16.4). The original
++    // `previous(match, true)` checked `charCodeAt(match.index - 1)`, which
++    // only worked because lookbehind doesn't consume. With the captured
++    // lead, the equivalent guard is: reject `/` (path-slash prefix kept by
++    // the original) and require empty or a `\s`/`\p{P}`/`\p{S}` char.
++    // This matches `unicodePunctuation` (which is `\p{P}|\p{S}`) plus
++    // `unicodeWhitespace` from micromark-util-character — same two layers
++    // the upstream regex + previous() combined enforced.
++    (lead === '/' || (lead !== '' && !/[\s\p{P}\p{S}]/u.test(lead))) ||
+     // Label ends in not allowed character.
+     /[-\d_]$/.test(label)
+   ) {

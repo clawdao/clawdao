@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Xiaomi MiMo wordmark, simplified.
+     Brand reference: Xiaomi orange (#FF6700) with rounded square
+     containing "Mi" wordmark in white. Bundled with ClawDao v1.0.27+
+     because the picker previously rendered Xiaomi MiMo as a blank
+     square. Kept minimal (16x16) so it works as a picker favicon. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="Xiaomi MiMo">
+  <rect width="16" height="16" rx="3" fill="#FF6700"/>
+  <text x="8" y="11.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-weight="700" font-size="9" fill="#ffffff" letter-spacing="-0.3">Mi</text>
+</svg>

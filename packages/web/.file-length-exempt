@@ -1,0 +1,63 @@
+# 文件长度豁免清单（packages/web）
+#
+# 格式：一行一个「相对**仓库根**的路径」，`#` 开头为注释。
+# 行尾的 `  ← 原因` 会被解析为该条豁免的**理由**（必填，见下）。
+#
+# ── 这个文件为什么存在 ────────────────────────────────────────────────────
+#   `scripts/check-file-length.mjs` 从 v2.11 起就在 docstring 里写着
+#   「或在 .file-length-exempt 列表文件中列出」，**而代码从来不读它**。
+#   ⇒ 那条豁免通道一直是**写在注释里的承诺**。plan 065 Δ292 把它实现了。
+#
+# ── 两条纪律 ──────────────────────────────────────────────────────────────
+#   ① **理由必填**：没有理由的豁免条目一律视为无效（脚本直接报错退出）。
+#      「先豁免，以后再说」在代码里活不过一次 review。
+#   ② **不许养僵尸**：清单里某个文件若已经**不再**超过硬阈值，
+#      脚本会**报错**要求你删掉这一行。
+#      否则清单只会越长越没意义，而「一个不再需要的豁免」就是一句谎话。
+#
+# ── 路径基准在 plan 076 S1.3 之后改成「仓库根」 ──────────────────────────
+#   门禁的扫描范围从「只有 apps/desktop/src」扩到三处：
+#     packages/web/src            —— 前端（@clawdao/web）
+#     packages/clawdao/src        —— 核心主程序（@clawdao/clawdao）
+#     apps/desktop/src-tauri/src  —— Tauri 壳（Rust）
+#   ⇒ 一条清单要能同时写这三处的路径，基准必须统一到仓库根。
+#   （旧条目原本相对 apps/desktop/，已加前缀。）
+#
+# 触发条件：文件行数 > 对应硬阈值（ts/tsx 800、test 1000、rust 1200）。
+
+# ── 前端既有债（8 条，首启就存在，不是 plan 065 引入的）────────────────────
+packages/web/src/components/model-management/ApiProviderConfigForm.tsx  ← 既有债：首启向导 Step 3 的配置表单，v0.3 onboarding 一路长成；拆分需连同它的 schema 定义一起动（a1a84cdc）
+packages/web/src/stage/components/ceo-chat.tsx  ← 既有债：v2 舞台的 CEO 对话面板，混着流式渲染 + 快捷指令 + 附件区三块（3036b3d1）
+packages/web/src/stage/components/right-panel.tsx  ← 既有债：v2 舞台右栏聚合层，聚合了多个 tab 容器（3036b3d1）
+packages/web/src/stage/hooks/useCeoChat.ts  ← 既有债：CEO 会话的状态机 + 重连 + 流合并，与 ceoChat.slice 互相引用，拆开会引入循环依赖（d739e076）
+packages/web/src/store/sessionSlice.ts  ← 既有债：项目第一个提交就在的会话状态（599621c6）
+packages/web/src/store/slices/ceoChat.slice.ts  ← 既有债：CEO 会话 slice，与 useCeoChat 互相引用（同上）（d739e076）
+packages/web/src/store/slices/taskQueue.slice.test.ts  ← 既有债：任务队列的测试，一个文件覆盖了 reducer + 调度 + 持久化三层（5a2e35ef）
+packages/web/src/features/org-editor/components/OrgEditorCanvas.tsx  ← 既有债：组织编排画布，2026-10-14 才被发现——check-file-length 的 REPO_ROOT 在 Windows 上算成 `C:\C:\…`，扫描 0 个文件且被 walk() 静默吞掉 ⇒ 这条门禁在打包平台上从 v2.11 起就没生效过，855 行一直没人看见（0137c36a）。拆分有 5 个专属测试兜底，但属结构性重构，另刀再做
+
+# ── 核心主程序（plan 076 S1.1 纳入门禁时新登记的 2 条）────────────────────
+packages/web/src/services/http/gatewayService.ts  ← 2026-10-22 远端 Windows 修复（web 形态会话 + 自有 Key 凭证）把它推到 848 行。
+#   ⭐⭐ 拆它**不是**「切一段出去」那么简单（三层依赖 + 环）：
+#     ① token 助手（storeToken / getStoredToken / invalidateToken）
+#     ② fetchWithAuth + gatewayBootGate（boot gate 内部**调** ensureGateway）
+#     ③ ensureGateway → getGatewayStatus / startGateway（gateway 生命周期）
+#   ⇒ 拆成 3 层才无环（lifecycle ← fetch ← sessionApi），而其中还夹着
+#     模块级缓存状态（_cachedPort / _cachedHostname / _bootGate）
+#   ⇒ 这刀要动**刚在 Windows 上验过**的代码 ⇒ 风险不划算 ⇒ 登记为**下一刀**
+
+packages/clawdao/src/server/pi-runtime.ts  ← plan 076 W2 待拆：Pi SDK 集成 + 员工会话 + 模型钉住 + 凭据读取混在一个文件（4488 行）。门禁此前扫不到它（它在 resources/embedded/ 下），S1.1 迁到 packages/clawdao/ 后纳入 ⇒ 必须拆。
+# ⭐ 2026-10-22：launcher.ts 的豁免**已删除**（plan 076 W1 / R10 收官）
+#   ⇒ 72 条路由全部搬进 `packages/clawdao/src/server/routes/`（17 个模块）
+#   ⇒ launcher.ts **2194 → 465 行**（已低于 800 硬阻断）⇒ 不再需要豁免
+#   ⇒ 门禁现在**真的会**扫它（不是靠豁免遮住）
+
+# ── Rust（Tauri 壳）4 条 ──────────────────────────────────────────────────
+# ⭐ 这 4 条**以前根本不会被检查**：门禁的 `RUST_SRC` 写的是
+#   `join(REPO_ROOT, '..', 'src-tauri', 'src')`，在 apps/desktop/ 下解析成
+#   `<repo>/apps/src-tauri/src`（不存在）⇒ walk() 静默吞掉 ENOENT ⇒ 扫描 0 个 Rust 文件。
+#   plan 076 S1.3 把路径修对之后，这 4 条才第一次真的被看见 —— 登记在此，
+#   让「新的 Rust 超长文件」能被立刻拦住，而既有债由 W3/W4/W6 逐步消解。
+apps/desktop/src-tauri/src/services/embedded.rs  ← plan 076 W6 待裁：embedded service 注册表 + 进程生命周期 + manifest 定位（2376 行）。W6 裁到 ~3900 行总量时它必须同步瘦下来
+# ⭐ plan 076 W6：原来登记的 `apps/desktop/src-tauri/src/database/migrations.rs`（1718 行）
+#   已**随 Rust 业务 DB 层整族退役而删除** ⇒ 这条豁免自然消解（它的理由里就是这么写的）
+#   ⇒ schema 现在只有一份：`packages/clawdao/migrations/*.sql`（sidecar 拥有）。

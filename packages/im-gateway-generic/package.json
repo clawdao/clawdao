@@ -1,0 +1,28 @@
+{
+  "name": "@clawdao/im-gateway-generic",
+  "version": "2.6.0",
+  "license": "AGPL-3.0-only",
+  "description": "Generic HTTP Gateway Sidecar for ClawDao — bridges non-WeChat IM platforms ↔ Module Bus",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc && node ../../scripts/bundle-im-gateway-sidecar.mjs",
+    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
+    "dev": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test 'src/core/__tests__/*.test.ts'"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.65.0",
+    "express": "^5.2.1",
+    "ws": "^8.21.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.21.3",
+    "tsx": "^4.23.13",
+    "typescript": "~5.7.0"
+  }
+}

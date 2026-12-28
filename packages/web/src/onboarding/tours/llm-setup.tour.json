@@ -1,0 +1,40 @@
+{
+  "uuid": "clawdao-llm-setup",
+  "name": "大模型配置引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "*",
+  "featureKey": "llm-setup",
+  "trigger": "manual",
+  "enabled": true,
+  "status": "published",
+  "priority": 90,
+  "audience": {},
+  "frequency": { "mode": "always", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "完成大模型配置",
+    "body": "登录领 Token，或配置自己的 API Key。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "方式一：登录 / 注册领 Token",
+      "description": "点击头像，选择「登录 / 账号」。首次注册可获得 100 万 Token 赠送，无需自己准备 API Key。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "account.menu" }
+    },
+    {
+      "title": "方式二：配置自己的 API Key",
+      "description": "打开「设置 → 模型管理」，选择模型服务商并填写 API Key。支持 OpenAI、Anthropic、DeepSeek、通义千问等。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.settings" }
+    },
+    {
+      "title": "回到员工开始对话",
+      "description": "配置完成后回到「员工」或「老板页」发送消息，员工就可以开始工作了。",
+      "placement": "right",
+      "target": { "kind": "dataGuideId", "value": "nav.sessions" }
+    }
+  ],
+  "tracking": { "event": "onboarding_llm_setup_tour" }
+}

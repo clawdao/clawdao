@@ -1,0 +1,68 @@
+# docker-compose.yml — clawdao-builder as a single named, persistent
+# service. One image, one container, one named volume (`home`) that
+# holds all of /root (cargo cache, rustup toolchains, .bashrc edits,
+# git config, etc.) so anything installed inside the container
+# survives `docker compose stop` / `start` / `down`.
+#
+# This file lives in docker/ alongside Dockerfile.clawdao-builder.
+# Both `context` and the source bind-mount are `..` (the repo root)
+# because the source tree (apps/, package.json, yarn.lock) lives
+# there, not inside docker/.
+#
+# Lifecycle:
+#   make up                  # build image + start container (background)
+#   make shell               # enter container as bash — do everything else by hand
+#   make down                # stop + remove container (volume + image kept)
+#   make reset               # nuclear: down -v — wipes home volume + image
+#
+# After `make up` + manual `install-rustup` once inside the shell,
+# every subsequent `make shell` is instant (toolchain hits the
+# `home` volume).
+#
+# Source bind-mount is `<repo-root>:/workspace` — the path is locked
+# at first `docker compose up` and stays until `make reset`. `cd`
+# elsewhere on the host does NOT change the in-container /workspace;
+# if you need to repoint, run `make reset` first.
+#
+# compose v2 (the `docker compose` subcommand, not the legacy
+# `docker-compose`) is required — ships with Docker Desktop 4.x+
+# and Docker Engine 20.10+.
+
+services:
+  clawdao:
+    build:
+      # context is the repo root (parent of this file). The Dockerfile
+      # is at `../docker/Dockerfile.clawdao-builder` — compose resolves
+      # `dockerfile` relative to `context`, not this file.
+      context: ..
+      dockerfile: docker/Dockerfile.clawdao-builder
+    image: clawdao-builder:latest
+    container_name: clawdao
+    working_dir: /workspace
+    stdin_open: true
+    tty: true
+    # `sleep infinity` keeps the container alive so `exec` can attach
+    # to it on demand. Without this, `docker compose up` would run
+    # the image's CMD (bash) which would exit immediately on a
+    # non-interactive TTY-less start.
+    command: ["sleep", "infinity"]
+    volumes:
+      # Source. Compose-managed bind mount pointing at the repo root
+      # (parent of this file). Relative paths in compose volumes are
+      # resolved against the CWD at `docker compose` invocation time,
+      # so this expands to `<repo-root>` when invoked from docker/.
+      - ..:/workspace:cached
+      # All container-local state. ONE volume covers cargo + rustup
+      # + .bashrc + any future ~/.config/* the user might add — no
+      # need to enumerate each path. Survives `docker compose down`
+      # without `-v`.
+      - home:/root
+
+volumes:
+  # Explicit name decouples from the directory the compose file lives
+  # in. Without this, the actual Docker volume would be `<dirname>_home`
+  # (e.g. `docker_home` if this file sits in docker/, or `clawdao_home`
+  # at the repo root) — fragile + likely to collide. Hardcoding
+  # `clawdao-home` makes it stable and greppable.
+  home:
+    name: clawdao-home

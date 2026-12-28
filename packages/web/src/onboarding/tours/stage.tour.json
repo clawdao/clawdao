@@ -1,0 +1,46 @@
+{
+  "uuid": "clawdao-tab-stage",
+  "name": "老板页引导",
+  "type": "tour",
+  "client": "desktop",
+  "pagePath": "/stage",
+  "featureKey": "stage",
+  "trigger": "auto",
+  "enabled": true,
+  "status": "published",
+  "priority": 80,
+  "audience": {},
+  "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
+  "content": {
+    "title": "老板页怎么用",
+    "body": "把目标交给 CEO，剩下的它来拆。",
+    "closeable": true
+  },
+  "steps": [
+    {
+      "title": "本页顶栏",
+      "description": "左边切换场景与 IM 渠道状态，右边是组织切换、右侧工作台开关与直播状态。",
+      "placement": "bottom",
+      "target": { "kind": "dataGuideId", "value": "stage.header" }
+    },
+    {
+      "title": "切换组织",
+      "description": "一个组织 = 一组数字员工。CEO 会在当前组织内按能力匹配派工。",
+      "placement": "bottom",
+      "target": { "kind": "dataGuideId", "value": "stage.orgSwitcher" }
+    },
+    {
+      "title": "右侧工作台",
+      "description": "点这个开关展开右栏：成员面板看谁在干活，产物面板点 chip 直接预览员工产出的文件。",
+      "placement": "left",
+      "target": { "kind": "dataGuideId", "value": "stage.dock" }
+    },
+    {
+      "title": "把目标交给 CEO",
+      "description": "直接说人话即可，例如「把这个季度数据做成汇报」。CEO 会拆解、派工、汇总，全程不用你手动分派。",
+      "placement": "top",
+      "target": { "kind": "dataGuideId", "value": "stage.composer" }
+    }
+  ],
+  "tracking": { "event": "onboarding_tab_stage_tour" }
+}

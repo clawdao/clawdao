@@ -1,0 +1,51 @@
+-- 176_schema.sql —— ⭐ **schema 的唯一事实来源**（plan 076 W6：Rust 侧 DDL 已整族退役）。
+--
+-- 条目：176 / 180（⛔ 条件执行：判据 needs_kb_file_status_column；**非容错**：失败必须炸）
+-- 守卫：`yarn run check:schema`（scripts/audit/check-schema-ownership.mjs）—— **只读**，不改任何文件。
+--
+-- ⭐ sidecar（node:sqlite）按文件名顺序应用这些 .sql 建表；Rust 侧**不再**有第二份 DDL 源。
+--
+-- ⭐ v1.0.38 / plan 166 W2-3 / W2-4 —— **成稿的第二个信号：frontmatter `status: final`**。
+--
+-- ## 为什么需要这一列
+--
+-- plan §2.2「成稿冻结」给了两个判定来源：
+--   ① 用户手动标「成稿」（落 `rating` 列 —— 174 已经建好了）；
+--   ② 规则推断 —— 其中**只有** frontmatter `status: final` 是**用户自己写在文件里**的
+--      明确信号（其余几条见下），所以它值得进索引。
+--
+-- 索引必须能**不重读文件**就回答「这个文件是不是成稿」—— L1 候选集要一次扫全空间，
+-- 逐个读文件会把一次零成本扫描变成全量 IO。`parseSpaceFile` 本来就在解析 frontmatter
+--（tags），顺手把 `status` 一起抓出来存进这一列。
+--
+-- ## ⭐ 为什么 `maturity` 列（174 建的）**故意不写**
+--
+-- `maturity` 是**派生值**：`deriveSpaceMaturity(rating, frontmatter_status)`。
+-- 而 `kb_file_index` 是**增量**更新的（`(size, mtime_ms)` 没变 ⇒ 连读都不读）——
+-- 把派生值存进增量表，存量行永远补不上（176 之前写入的行 `frontmatter_status` 是 NULL，
+-- 除非文件碰巧被改过），而且没有任何 SQL 能替它补。
+-- ⇒ **派生值一律现算**，`maturity` 列保持 NULL。守卫钉住「没有任何代码写它」。
+--
+-- ## ⚠️ plan §2.2 里**没有实现**的其余几条推断规则（如实记录，不是遗漏）
+--
+-- · 「被导出或发布过」—— 仓库里**没有**任何地方记录文件被导出/发布过 ⇒ 无数据源。
+-- · 「用户编辑过且 ≥30 天未变」—— `mtime_ms` 能算「多久没变」，但**陈旧 ≠ 成稿**：
+--   照这条推，用户半年没碰的所有笔记都会被冻结，自动整理对它们全部失效。
+-- · 「被 ≥N 个文件链接」—— 是**热度**不是**成稿**；把高热度文件冻结同样会误伤。
+-- ⇒ 成稿只认**用户自己给的两个信号**：手动评价 + frontmatter `status: final`。
+--   plan §2.2 的原话也是「成稿是**用户给的评价**，不是模型猜的」。
+--
+-- ## 为什么挂条件判据（而不是靠「失败也继续」）
+--
+-- 迁移**每次开库都重跑**（`schema.ts` 没有版本表）。`ALTER TABLE ADD COLUMN` 第二次必然报错，
+-- 而一个 `.sql` 文件是**一次 `db.exec`** ⇒ 第一条失败就**中断该文件剩余语句**。
+-- 挂判据后：列已存在 ⇒ 整个文件被跳过 ⇒ 既幂等、也不会出现「跑一半」。
+-- 判据 `needs_kb_file_status_column` = `kb_file_index` 的建表 SQL 里还没有 `frontmatter_status`
+-- （与 171 的 `needs_chunk_doc_columns` 同一处教训：实测 `ALTER TABLE ADD COLUMN`
+--  **会**把新列写进 `sqlite_master.sql` ⇒ 这个判据是准的）。
+--
+-- ⭐ 本文件**故意不标「原实现容错」**（与 171 同一条裁决）：
+--   容错会把「判据失效 / 语句写错」这类真问题**静默吞掉**。
+--   判据成立时本文件的每条语句都必然成功；判据不成立时整份被跳过 ⇒ 非容错是安全的。
+
+ALTER TABLE kb_file_index ADD COLUMN frontmatter_status TEXT;

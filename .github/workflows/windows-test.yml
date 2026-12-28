@@ -1,0 +1,142 @@
+name: Windows test gate (session / dispatch)
+
+# ⭐⭐⭐ CL-3 收尾 —— **Windows 上的测试门禁**。
+#
+# ## 为什么需要（不是「多一个 job 更好」）
+#
+# CL-3 的真机事故是：Windows 上派工 **100% 失败**
+# （`ENOENT … open 'E:\DAO\亿检智能体\sessions\employee:<owner>:<sid>.jsonl'`），
+# 因为 `:` 在 NTFS 上是「盘符 / 备用数据流（ADS）分隔符」⇒ 那个文件名**根本创建不出来**。
+# 而 POSIX（macOS / Linux）允许 `:` ⇒ 同一个文件名在开发机上**创建成功**
+# ⇒ **这个 bug 在开发机上永远复现不了**，CI 里也没有任何 Windows 测试路径
+# （`test.yml` 两个 job 都是 `ubuntu-latest`；`windows-build-check.yml` 跑在
+#  Windows 上但只构建安装器、一条测试都不跑）。
+# ⇒ 本 workflow 就是补上那条**缺失的观测路径**：在真 NTFS 上跑会话/派工这条线。
+#
+# ## 为什么**单独一个 workflow**，而不是往 `test.yml` 加一个 `runs-on: windows-latest` 的 job
+#
+# ① `test.yml` 的 sidecar job 跑的是**全量** `bun test src`，而全量里有**既有失败**
+#    （本轮测量：2912 pass / 1 fail —— `命令注册表完整性 > ② commands/ 下导出的函数都得被注册`）。
+#    把全量挪到 Windows ⇒ job **恒红** ⇒ **恒红 = 没有门禁**（人会自动忽略它，
+#    真红时就分不清是「新债」还是「老债」）。
+# ② 本 workflow 的判据是「**这条线在 Windows 上真能落盘**」，不是覆盖率
+#    ⇒ 只跑 `scripts/ci/windows-test-subset.txt` 里**显式登记**的子集。
+#    既有失败怎么处理，见 `docs/CL-3-Windows-CI-门禁.md` §3。
+#
+# ## 为什么不用 `windows-build-check.yml`
+#
+# 那个 workflow 是**完整安装器构建**（`timeout-minutes: 120`，Rust + NSIS + WiX）。
+# 把单测塞进去 ⇒ 单测要排在几十分钟构建后面才出结果，且它的失败会被「构建失败」
+# 盖住（两种完全不同的故障同一个红）。⇒ 两件事分开。
+#
+# ## ⚠️ 这个 workflow **不能**保证的事
+#
+# 它证明「会话文件名这条路在 Windows 上能跑通」，**不**证明「桌面端整包在 Windows 上可用」
+# （那是 `windows-build-check.yml` 的事），也不证明「用户在 `E:\DAO\亿检智能体`
+# 这种中文长路径下也 OK」—— 后者靠路径处理本身，本 job 只跑 runner 的默认工作目录。
+
+on:
+  push:
+    branches: [dev, main]
+    # ⭐ 只在**碰得到这条线**的改动上跑（Windows runner 比 ubuntu 贵、也慢）。
+    #   故意**不**筛到具体测试文件：新增/改名的测试也要能被跑到，
+    #   而「有没有被跑到」由清单 + `cl3-windows-ci-wiring.test.ts` 守卫，
+    #   不靠 paths 过滤（paths 漏一个目录 = 静默不跑，与「跑过了」同形）。
+    paths:
+      - 'packages/clawdao/src/**'
+      - 'packages/clawdao/scripts/ci/**'
+      - 'packages/clawdao/package.json'
+      - '.github/workflows/windows-test.yml'
+      - 'yarn.lock'
+  pull_request:
+    paths:
+      - 'packages/clawdao/src/**'
+      - 'packages/clawdao/scripts/ci/**'
+      - 'packages/clawdao/package.json'
+      - '.github/workflows/windows-test.yml'
+      - 'yarn.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: win-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ⭐ 这个 job 名出现在 `cl3-windows-ci-wiring.test.ts` 的断言里 ⇒ 改名请同步改测试。
+  windows-session-dispatch:
+    name: Windows — 会话文件名 / 派工链子集（真 NTFS）
+    # ⭐⭐ 唯一一个真的跑在 Windows 上的**测试** job。
+    #   若哪天这里被改成 ubuntu，CL-3 这一族「只在 Windows 炸」的 bug 就又回到盲区
+    #   ⇒ 守卫会拦（读剥注释后的工作流正文，认 `runs-on: windows-latest`）。
+    runs-on: windows-latest
+    # 防挂死：子集单测实测（macOS / bun 1.4.2）约 2s + e2e 约 1s。
+    # ⚠️ 但**长尾不是测试，是装依赖**：plan 191 起是 `yarn setup:sidecar`
+    #   （bun 按 deps/bun.lock 装生产树，Windows 上一次 ~1–2 分钟；不再整仑 yarn install）。
+    #   参照：`test.yml` 的 sidecar job 把「装依赖 + 全量 bun test」整体给了 15 分钟。
+    #   ⇒ 给 25 分钟：足够让 install 跑完，又不至于让「真的挂住」白烧一小时额度。
+    timeout-minutes: 25
+    defaults:
+      run:
+        # ⭐ Windows runner 自带 Git Bash；显式声明而不是靠默认的 pwsh ——
+        # 下面要用 `mapfile` / `"${ARR[@]}"`，写成 PowerShell 是另一套语法、更易出错。
+        shell: bash
+        working-directory: packages/clawdao
+    steps:
+      - uses: actions/checkout@v4
+
+      # ⭐ 与 `test.yml` 的 sidecar job **钉同一个版本**（1.4.2 = 本机实测版本）：
+      #   生产代码用到 `node:sqlite`，Bun 版本与它有兼容性关系。
+      # ⭐ 用官方 action，**不**自己下二进制（本仓已记录：Windows 上杀软会拦下载的 exe）。
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # ⭐ 钉 yarn 版本（Windows runner 镜像自带 yarn，但版本会随镜像漂移；
+      #   `windows-build-check.yml` 同样显式钉 1.22.22）。
+      - name: Activate Yarn 1.22.22
+        working-directory: .
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+
+      # ⭐ plan 191：sidecar **不再是** yarn workspace 成员 ⇒ 用 `yarn setup:sidecar`
+      #   （= `setup-embedded-services --deps-only --host-bun`）装依赖：
+      #   bun 按 `deps/bun.lock` 装生产树 + 建 `packages/clawdao/node_modules` 链接
+      #   （Windows 上是 junction，见 `installServiceDeps`），与 `test.yml` 的 sidecar job 同款。
+      #   ⚠️ 不能退回根 `yarn install`：yarn v1 会顺着那个符号链接按根 store 的 hoist
+      #   结果裁剪 `deps/node_modules`（2026-12-13 事故，见 plan 189 §5 / plan 191）。
+      - name: Install sidecar deps (bun deps/ tree + node_modules link)
+        working-directory: .
+        run: yarn setup:sidecar
+
+      # ⭐⭐⭐ 「新 test 必须登记 CI」的落点：**逐行读清单**，并且**每个文件必须真实存在**。
+      # 这一步就是「不靠 glob 的想当然」那道闸：
+      #   · 清单里指向空气 ⇒ 这里直接红（而不是 bun test 报一句难懂的话）；
+      #   · 文件被改名/搬家 ⇒ 这里直接红（而不是「静默少跑一个文件」）；
+      #   · 同时把**本次到底跑哪些文件**逐条打进日志（读日志的人能自己核对）。
+      #
+      # ⚠️ 为什么是**一个 TS 脚本**而不是这里的 bash：`mapfile` 是 bash 4+，
+      #   而 macOS 自带 bash 3.2 ⇒ 「本地跑同一条命令」根本做不到
+      #   （实测会静默退化成裸 `bun test` = 跑了全量，看起来像跑过了）；
+      #   清单里的路径还可能被 CRLF 污染。⇒ 解析 + 校验 + 执行收进脚本，
+      #   本地与 CI **同一条命令**（清单仍是唯一真值）。
+      - name: bun test — session / dispatch subset (real win32 branches)
+        run: bun run scripts/ci/run-windows-subset.ts
+
+      # ⭐⭐ 端到端：**派工 key → 会话文件真实落盘 → 读回**。
+      #   单测碰不到真磁盘；这一步才是「ENOENT 现场」。
+      #   修复前在 Windows 上：`ensureSessionFileWithId()` 抛
+      #   `ENOENT … open '…\employee:<owner>:<sid>.jsonl'` ⇒ 这一步红。
+      #   它同时做一条与平台无关的断言（文件名必须过 win32 规则）⇒
+      #   本机 macOS 上跑同一条命令也能变红（见 docs 的记录）。
+      - name: ⭐ e2e — 派工 key → 会话文件落盘 → 读回（Windows 上以前必红）
+        run: |
+          set -eo pipefail
+          bun run scripts/ci/cl3-e2e-session-file.ts

@@ -1,0 +1,30 @@
+# Line-ending policy for ClawDao.
+#
+# Background: `core.autocrlf=true` is set in the system-wide Git config
+# (C:\Program Files\Git\etc\gitconfig) on most Windows + WSL2 dev
+# machines. Without .gitattributes overriding it, every shell script
+# checks out as CRLF on Windows, then chokes with `$'\r'` parse errors
+# the moment WSL2 or any Linux runner tries to `bash -n` / execute it.
+# (Repro: 2026-07-25 — `yarn release:verify` from WSL2 failed on
+# notarize-macos.sh with `syntax error near unexpected token $'{\r'`
+# after 401 CRLF lines made it past the Windows-side `verify-release-
+# flow.mjs` check, which uses WSL bash on this host.)
+#
+# Other text types (source, docs) are intentionally left under
+# autocrlf control so Windows editors and git diffs stay happy.
+#
+# If you add a new *.sh, *.bash, or shell profile that needs LF,
+# don't extend the wildcard — narrow the rule so unrelated files
+# don't accidentally get pinned to LF.
+
+# Shell scripts (must run on macOS / Linux / WSL2 — never CRLF)
+*.sh        text eol=lf
+*.bash      text eol=lf
+
+# Build / install / VM bootstrap scripts (also Unix-only)
+**/vm-bootstrap.sh   text eol=lf
+
+# CI scripts that get `bash -n`'d by verify-release-flow.mjs
+# (these are the ones the verify script blocks on — keep them tight).
+apps/desktop/scripts/ci/*.sh   text eol=lf
+scripts/check-v1027-cleanup.sh text eol=lf

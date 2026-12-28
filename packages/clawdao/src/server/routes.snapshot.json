@@ -1,0 +1,338 @@
+[
+  {
+    "method": "GET",
+    "path": "/*"
+  },
+  {
+    "method": "GET",
+    "path": "/api/active-sessions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/active-sessions"
+  },
+  {
+    "method": "POST",
+    "path": "/api/active-sessions/finish"
+  },
+  {
+    "method": "POST",
+    "path": "/api/approval/:id"
+  },
+  {
+    "method": "POST",
+    "path": "/api/approval/always-approve"
+  },
+  {
+    "method": "GET",
+    "path": "/api/approval/gate"
+  },
+  {
+    "method": "POST",
+    "path": "/api/ask-user-question/answer"
+  },
+  {
+    "method": "GET",
+    "path": "/api/ask-user-question/pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/delete/:provider"
+  },
+  {
+    "method": "GET",
+    "path": "/api/auth/get/:provider"
+  },
+  {
+    "method": "GET",
+    "path": "/api/auth/list"
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/reload"
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/set"
+  },
+  {
+    "method": "POST",
+    "path": "/api/cancel"
+  },
+  {
+    "method": "GET",
+    "path": "/api/cron/get/:id"
+  },
+  {
+    "method": "GET",
+    "path": "/api/cron/pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/cron/register"
+  },
+  {
+    "method": "GET",
+    "path": "/api/cron/status"
+  },
+  {
+    "method": "POST",
+    "path": "/api/cron/unregister/:id"
+  },
+  {
+    "method": "POST",
+    "path": "/api/cron/update"
+  },
+  {
+    "method": "POST",
+    "path": "/api/desktop-command/result"
+  },
+  {
+    "method": "GET",
+    "path": "/api/dispatches/active"
+  },
+  {
+    "method": "GET",
+    "path": "/api/employee/:id/exec-steps"
+  },
+  {
+    "method": "POST",
+    "path": "/api/employee/:id/prompt"
+  },
+  {
+    "method": "GET",
+    "path": "/api/employee/:id/tools"
+  },
+  {
+    "method": "POST",
+    "path": "/api/ffmpeg/convert"
+  },
+  {
+    "method": "POST",
+    "path": "/api/ffmpeg/probe"
+  },
+  {
+    "method": "GET",
+    "path": "/api/health"
+  },
+  {
+    "method": "POST",
+    "path": "/api/llm/chat"
+  },
+  {
+    "method": "GET",
+    "path": "/api/llm/providers"
+  },
+  {
+    "method": "GET",
+    "path": "/api/logs"
+  },
+  {
+    "method": "GET",
+    "path": "/api/logs/path"
+  },
+  {
+    "method": "POST",
+    "path": "/api/mcp/env"
+  },
+  {
+    "method": "POST",
+    "path": "/api/mcp/reload"
+  },
+  {
+    "method": "GET",
+    "path": "/api/mcp/servers"
+  },
+  {
+    "method": "GET",
+    "path": "/api/mcp/tools"
+  },
+  {
+    "method": "GET",
+    "path": "/api/memory/cron/list"
+  },
+  {
+    "method": "GET",
+    "path": "/api/memory/cron/pending"
+  },
+  {
+    "method": "POST",
+    "path": "/api/memory/cron/run"
+  },
+  {
+    "method": "GET",
+    "path": "/api/preview/:token/*"
+  },
+  {
+    "method": "POST",
+    "path": "/api/preview/session"
+  },
+  {
+    "method": "POST",
+    "path": "/api/projects/inspect"
+  },
+  {
+    "method": "GET",
+    "path": "/api/projects/list"
+  },
+  {
+    "method": "POST",
+    "path": "/api/projects/run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/projects/stop"
+  },
+  {
+    "method": "POST",
+    "path": "/api/projects/terminal"
+  },
+  {
+    "method": "POST",
+    "path": "/api/providers/sync"
+  },
+  {
+    "method": "POST",
+    "path": "/api/proxy/fetch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/proxy/fetch-binary"
+  },
+  {
+    "method": "GET",
+    "path": "/api/runtime/keep-awake"
+  },
+  {
+    "method": "POST",
+    "path": "/api/runtime/keep-awake"
+  },
+  {
+    "method": "GET",
+    "path": "/api/runtimes"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sandbox/container/ensure"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sandbox/exec"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sandbox/image/build"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sandbox/status"
+  },
+  {
+    "method": "GET",
+    "path": "/api/scripts/list"
+  },
+  {
+    "method": "POST",
+    "path": "/api/scripts/run"
+  },
+  {
+    "method": "POST",
+    "path": "/api/select-org/answer"
+  },
+  {
+    "method": "GET",
+    "path": "/api/session"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/sessions/:key"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/:key/archives"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/:key/branch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/clone"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/compact"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/compact-now"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/custom-message"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/:key/entries"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/:key/export"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/fork"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/messages"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/:key/model"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/model"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/name"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/project"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/:key/share"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/:key/token-count"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/:key/tree"
+  },
+  {
+    "method": "GET",
+    "path": "/api/sse/:topic"
+  },
+  {
+    "method": "POST",
+    "path": "/api/tauri/:cmd"
+  },
+  {
+    "method": "GET",
+    "path": "/api/tauri/commands"
+  },
+  {
+    "method": "POST",
+    "path": "/api/upload/data-url-file"
+  }
+]

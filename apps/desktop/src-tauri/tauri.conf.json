@@ -1,0 +1,132 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ClawDao",
+  "version": "1.0.41",
+  "identifier": "net.clawdao",
+  "build": {
+    "beforeDevCommand": "node scripts/dev-server.mjs",
+    "devUrl": "http://127.0.0.1:6001",
+    "beforeBuildCommand": "yarn preflight && yarn build && node scripts/ci/setup-embedded-services.cjs && node scripts/lib/inject-update-endpoint.mjs && node scripts/lib/verify-updater-key.mjs",
+    "frontendDist": "../../../packages/web/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "ClawDao 亿检智能体",
+        "width": 1360,
+        "height": 1000,
+        "minWidth": 800,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": true,
+        "transparent": false,
+        "center": true,
+        "acceptFirstMouse": true,
+        "tabbingIdentifier": "ClawDao",
+        "devtools": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "macOSPrivateApi": true,
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "style-src": "'self' 'unsafe-inline' asset: http://asset.localhost https://asset.localhost",
+        "script-src": "'self' asset: http://asset.localhost https://asset.localhost",
+        "img-src": "'self' asset: http://asset.localhost https://asset.localhost data: blob: https: http://localhost:* http://127.0.0.1:*",
+        "connect-src": "'self' asset: ipc: http://ipc.localhost ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:* wss://api.modelbest.cn wss://*.modelbest.cn wss://api.modelbest.ai https://limschain.com https://www.limschain.com https://m.limschain.com https://*.limschain.com",
+        "font-src": "'self'",
+        "media-src": "'self' blob: asset: http://asset.localhost https://asset.localhost",
+        "frame-src": "'self' http://localhost:8000 http://localhost:* http://127.0.0.1:* https://limschain.com https://www.limschain.com",
+        "object-src": "'none'"
+      },
+      "dangerousDisableAssetCspModification": [
+        "style-src",
+        "script-src"
+      ],
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/**",
+          "$RESOURCE/**",
+          "$HOME/ClawDao/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "createUpdaterArtifacts": true,
+    "publisher": "ClawDao Labs",
+    "copyright": "Copyright (C) ClawDao Labs",
+    "homepage": "https://limschain.com",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../../packages/clawdao": "embedded/agent-server",
+      "resources/sidecars/im-gateway-generic": "sidecars/im-gateway-generic",
+      "resources/server-runtime": "embedded/server-runtime",
+      "../../../packages/web/src/skills": "embedded/skills"
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "infoPlist": "Info.plist",
+      "entitlements": "entitlements.plist"
+    },
+    "windows": {
+      "signCommand": {
+        "cmd": "node",
+        "args": [
+          "../scripts/ci/sign-windows-artifact.mjs",
+          "%1"
+        ]
+      },
+      "nsis": {
+        "installerHooks": "scripts/installer.nsh",
+        "template": "scripts/installer.nsi.template",
+        "languages": [
+          "SimpChinese",
+          "English"
+        ],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "installer-assets/header.bmp",
+        "sidebarImage": "installer-assets/sidebar.bmp"
+      },
+      "wix": {
+        "upgradeCode": "b4bfbd0c-4f68-5bf5-b8cd-4470d92bd258",
+        "language": [
+          "zh-CN"
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "shell": {
+      "open": true
+    },
+    "updater": {
+      "active": true,
+      "endpoints": ["https://s3.ddn.net/ddn-hub/clawdao/latest-{{target}}-{{arch}}.json", "https://s3.limschain.com/clawdao/latest-{{target}}-{{arch}}.json"],
+      "dialog": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkgMEYzQTkxQzNEMDM5NDZFMQ0KUldUaFJqblF3NUU2RHdEU29lQlR0VCtIbWNsSHFZYXdpWmxEckJlU0hKMFRqbytFelhldlZxbnQNCg=="
+    },
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "clawdao"
+        ]
+      }
+    }
+  }
+}

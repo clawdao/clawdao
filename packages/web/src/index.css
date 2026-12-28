@@ -1,0 +1,205 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ADR-025 follow-up: accent published as both hex and "R G B" triplet so
+   Tailwind opacity modifiers (`bg-claude-accent/10`) resolve to a real
+   translucent color on every supported browser (incl. macOS 13 Safari 16.0).
+   App runtime overrides these via `applyAccentColor()` (utils/accentColor.ts).
+   默认值 = 设置 → 外观 → 主题色 的第一个预设 Indigo #6366f1（必须与
+   defaultSettings.accentColor / accentColor.ts 的 DEFAULT_ACCENT 同值，
+   否则设置读取前的首帧会闪一下旧色）。 */
+:root {
+  --claude-accent: #6366f1;
+  --claude-accent-hover: #4f46e5;
+  --claude-accent-rgb: 99 102 241;
+  --claude-accent-hover-rgb: 79 70 229;
+}
+
+@layer base {
+  body {
+    @apply bg-claude-bg text-claude-text antialiased;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  }
+}
+
+/* ponytail: WebView2 (Windows) default scrollbar is ~16-17px wide and
+   forces a low-contrast gray thumb. macOS shows 8px "overlay" scrollbars
+   that auto-hide, so the same code looks roomy on Mac but cramped on
+   Windows — chat content / dropdown lists visibly lose horizontal real
+   estate and the gray thumb clashes with the surface color.
+
+   Two-layer fix:
+   1. `scrollbar-width: thin` (Firefox + WebView2 ≥ 1.0.1823) — drops the
+      width to ~8px without breaking native overlay behavior on Mac.
+   2. Webkit pseudo-elements (Chromium / WebView2 / old WebKit) — paint
+      a thin rail + lighter thumb, leave the buttons hidden.
+
+   Scope: applies globally. The `thin-scrollbar` opt-out class is for
+   codex-style cards that already hide the bar (`scrollbarWidth: 'none'`)
+   so we don't fight it. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(156, 163, 175, 0.5) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(156, 163, 175, 0.4);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(156, 163, 175, 0.7);
+}
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.thin-scrollbar {
+  scrollbar-width: thin;
+}
+.thin-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+/* ponytail: thin, faint execution-timeline rail. The package's
+   `vertical-timeline::before` paints the rail at 4px width — override
+   to 2px and re-center on x=20 so the icon dots still land on it.
+   The package's `.vertical-timeline-element` carries a 2em vertical
+   margin and each icon sits at the element's top edge, so the icon
+   center is `2em + 20px` below the .vertical-timeline top. We offset
+   the rail by that amount on both ends so the rail starts at the
+   first icon's center and ends at the last icon's center — no dangling
+   rail above the first dot or below the last dot. Selectors use higher
+   specificity than the package's `.vertical-timeline::before` so no
+   `!important` is needed. The cap visual emphasis lives on the icon
+   itself (see `dotIconStyle` `isCap` arg), not as separate
+   `::before`/`::after` markers. */
+.exec-timeline {
+  position: relative;
+}
+.exec-timeline > .vertical-timeline {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.exec-timeline > .vertical-timeline::before {
+  width: 2px;
+  left: 19px;
+  top: calc(2em + 20px);
+  height: calc(100% - 2 * (2em + 20px));
+  background: var(--line-color, #e4e4e7);
+}
+
+/* v1.0.32 — 弹窗家族（ask_user_question / 安全审批 / update_plan 卡）。
+   用户图1 要求统一成「半透明浅灰 + 悬浮输入框上方」。聊天区是浅色主题
+   （周围组件无 dark: 变体），所以这组 token 固定为浅灰半透明，不跟主题走。 */
+:root {
+  --pop-text: #1f2329;
+  --pop-muted: #5d6470;
+  --pop-faint: #99a0ab;
+  --pop-bg: rgba(246, 247, 249, 0.82);
+  --pop-card-bg: rgba(255, 255, 255, 0.72);
+  --pop-inset: rgba(15, 20, 30, 0.05);
+  --pop-hover: rgba(15, 20, 30, 0.055);
+  --pop-border: rgba(15, 20, 30, 0.12);
+  --pop-card-border: rgba(15, 20, 30, 0.09);
+}
+.pop-panel {
+  background: var(--pop-bg);
+  border: 1px solid var(--pop-border);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px -10px rgba(15, 20, 30, 0.28);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+/* 消息流内嵌卡：同一视觉语言，但不加 blur（滚动态不糊屏） */
+.pop-card {
+  background: var(--pop-card-bg);
+  border: 1px solid var(--pop-card-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(15, 20, 30, 0.06);
+}
+.pop-veil {
+  background: rgba(15, 20, 30, 0.12);
+}
+.pop-inset {
+  background: var(--pop-inset);
+}
+.pop-hover:hover {
+  background: var(--pop-hover);
+}
+.pop-text {
+  color: var(--pop-text);
+}
+.pop-muted {
+  color: var(--pop-muted);
+}
+.pop-faint {
+  color: var(--pop-faint);
+}
+.pop-rule {
+  border-color: var(--pop-border);
+}
+
+@layer components {
+  .markdown-preview h1 {
+    @apply text-lg font-bold mb-3 mt-4;
+  }
+  .markdown-preview h2 {
+    @apply text-base font-bold mb-2 mt-4;
+  }
+  .markdown-preview h3 {
+    @apply text-sm font-bold mb-1.5 mt-3;
+  }
+  .markdown-preview p {
+    @apply mb-3 leading-relaxed;
+  }
+  .markdown-preview ul {
+    @apply list-disc pl-5 mb-3;
+  }
+  .markdown-preview ol {
+    @apply list-decimal pl-5 mb-3;
+  }
+  .markdown-preview li {
+    @apply mb-1;
+  }
+  .markdown-preview code {
+    @apply bg-claude-surfaceInset px-1 py-0.5 rounded text-xs font-mono;
+  }
+  .markdown-preview pre {
+    @apply bg-claude-surfaceInset p-3 rounded mb-3 overflow-x-auto;
+  }
+  .markdown-preview pre code {
+    @apply bg-transparent p-0;
+  }
+  .markdown-preview blockquote {
+    @apply border-l-2 border-claude-border pl-3 mb-3 italic text-claude-textSecondary;
+  }
+  .markdown-preview table {
+    @apply w-full border-collapse mb-3;
+  }
+  .markdown-preview th {
+    @apply border border-claude-border px-2 py-1 bg-claude-surfaceInset text-xs font-bold text-left;
+  }
+  .markdown-preview td {
+    @apply border border-claude-border px-2 py-1 text-xs;
+  }
+  .markdown-preview a {
+    @apply text-claude-accent hover:underline;
+  }
+  .markdown-preview img {
+    @apply max-w-full rounded;
+  }
+  .markdown-preview hr {
+    @apply my-4 border-claude-border;
+  }
+}

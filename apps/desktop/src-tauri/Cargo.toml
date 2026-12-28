@@ -1,0 +1,225 @@
+[package]
+name = "clawdao"
+version = "1.0.41"
+description = "Local Agent Runtime & Hub"
+authors = ["ClawDao Labs"]
+edition = "2021"
+
+[lib]
+name = "clawdao_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "macos-private-api", "devtools"] }
+tauri-plugin-shell = "2"
+tauri-plugin-store = "2"
+tauri-plugin-dialog = "2.6"
+tauri-plugin-fs = "2.4"
+tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+# v1.0.27 — Plan 36: 应用市场 deep link（Web 端点「安装」→ 唤起桌面端）
+# 注册 clawdao:// scheme；macOS 写入 Info.plist CFBundleURLTypes，Windows / Linux 运行时 register
+tauri-plugin-deep-link = "2"
+screenshots = "0.8"
+png = "0.17"
+dirs = "6.0.0"
+hostname = "0.4.2"
+reqwest = { version = "0.13.3", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
+urlencoding = "2.1"
+# v1.0.33 / fix-09 — 应用市场安装：下载源码包（ZIP）并解压。
+# ⚠️ 只开 `deflate-flate2`（纯 Rust flate2/miniz_oxide）：zip 的默认 feature 会拖进
+#   bzip2 / zstd / lzma / xz 等 **C 库**，Windows 交叉编译会炸。
+# ⚠️ zip 声明的 flate2 依赖是 `default-features = false`（不带任何后端），
+#   必须在**本 crate** 显式打开 `rust_backend`，否则 flate2 编译期报
+#   「no backend selected」。Cargo 的 feature 统一机制会让它对整张图生效。
+zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+uuid = { version = "1.23.1", features = ["v4", "serde"] }
+lru = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+sysinfo = "0.33"
+chrono = "0.4"
+lazy_static = "1.5"
+# v1.0.30 W4 (ADR-042) — setsid + rlimit 跨平台包装需要 libc 绑定。
+# 仅 Unix 路径用，Windows impl 是 stub（见 ADR-042 §3.3 W4 follow-up）。
+libc = "0.2"
+# plan 197 §18.2.2 ③ —— 端侧语音模型下载器的流式 sha256 校验（与 rustls 共用 ring）。
+ring = "0.17"
+# Pin rustls to the `ring` crypto provider so aws-lc-rs / aws-lc-sys never
+# enter the dep graph on Windows ARM64.
+#
+# Why: reqwest 0.13.3's `default = ["default-tls"]` enables rustls with the
+# `aws_lc_rs` feature, and rustls 0.23.40's own `default = ["aws_lc_rs", ...]`
+# re-confirms it. Tauri-plugin-updater has the same trap but is already
+# `default-features = false, features = ["ring"]` on rustls, so unifying the
+# two declarations is enough to lock the build to ring. Without this override
+# aws-lc-sys's cmake build (Visual Studio generator) fails on Windows ARM64
+# because cmake does not invoke `armasm64.exe` for `.S` files and `lib.exe`
+# then errors with LNK1181 on the 8 missing `*-armv8.o` files (chacha-armv8,
+# aesv8-armx, armv8-mont, ...). ring ships pregenerated `*-win64.S` files so
+# cc-rs + clang-cl handle asm without any Windows-specific toolchain.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "derive"] }
+tracing = "0.1"
+tracing-core = "=0.1.36"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ureq = { version = "3.3.0", features = ["json"] }
+tokio-tungstenite = "0.24"
+time = { version = "0.3", features = ["parsing", "formatting"] }
+futures-util = "0.3"
+axum = "0.8"
+tower = "0.5"
+# ⭐ 2026-12-25：0.3.0 发的是 v1 `Sec-MS-GEC`，Microsoft 自 2026-10 起强制 v2
+#   ⇒ 真机实测握手 `403 Forbidden`（桌面端默认 TTS 整条断掉）。0.4.x 实现 v2。
+#   实测：0.3.0 → 403；0.4.1 → 合成成功（18864 bytes）。API 兼容（connect /
+#   get_voices_list / SpeechConfig / Option<String> 字段均未变）。
+msedge-tts = "0.4"
+base64 = "0.22"
+notify = "7"
+log = "0.4"
+cpal = "0.15"
+ndarray = "0.15"
+rustfft = "6.2"
+# v1.0.29 (fix-01 / ADR-039 / W5) — portable PTY for the
+# App Right Dock's "终端" tab. macOS / Linux use native
+# PTY (openpty / posix_openpt); Windows uses ConPTY. The
+# crate is pure Rust + zero-config on all three platforms.
+portable-pty = "0.8"
+parking_lot = "0.12"
+thiserror = "1"
+# tract-onnx 使用特定版本以兼容 ONNX opset
+tract-onnx = "0.21"
+# 跨平台目录复制（Windows 需要完整复制替代 symlink）
+fs_extra = "1.3"
+# PNG 图标解码（托盘 / 任务栏图标）
+# ⭐ plan 197 §19 B 线 —— 追加 `jpeg`（纯 Rust 编解码，无 C 依赖）：
+#   computer-use 的截图走 JPEG（长边 ≤1440，q78），PNG 在这个尺寸下 base64
+#   动辄 2~4MB，会把工具结果撑爆；opensky 同款口径。
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+tauri-plugin-webdriver-automation = "0.1.3"
+# CJK-aware word segmentation for FTS5 query tokenization (memv2_fts_search)
+unicode-segmentation = "1.12"
+
+# Force vendored OpenSSL for cross-arch (x86_64-on-arm64) and universal
+# macOS builds — and for NATIVE builds whenever openssl-sys is in the
+# dependency graph (see the last paragraph).
+#
+# openssl-sys WAS pulled in transitively by curl-sys (via
+# msedge-tts 0.3 → isahc → curl; msedge-tts 0.4.1 switched to ureq/rustls
+# and dropped that chain), which uses pkg-config to find the system
+# openssl at build time. cargo-zigbuild 0.22.3 (src/zig.rs:997-1001)
+# auto-sets PKG_CONFIG_SYSROOT_DIR to the macOS SDK root for apple-darwin
+# targets, which makes pkg-config prepend the SDK path to all include
+# paths. The homebrew openssl at /opt/homebrew/Cellar/openssl@3/...
+# lives OUTSIDE the SDK, so the resulting include path becomes
+# <SDK>/opt/homebrew/... — wrong, openssl/opensslv.h is not there.
+#
+# Even if we override PKG_CONFIG_SYSROOT_DIR to bypass that, the link
+# step still fails because homebrew on Apple Silicon ships arm64-only
+# openssl with no x86_64 libs available.
+#
+# The `vendored` feature compiles openssl from source per target via
+# openssl-src, bypassing pkg-config entirely. Cross x86_64 builds link
+# x86_64 openssl (otherwise impossible without Rosetta-installed
+# x86_64 homebrew).
+#
+# Implementation note: [patch.crates-io] cannot enable features (patches
+# only redirect sources), so we add openssl-sys as a direct optional
+# dependency and gate it behind the `vendored-openssl` feature. Cargo
+# feature unification then propagates `vendored` to the transitive
+# openssl-sys used by curl-sys whenever the feature is enabled.
+#
+# ⭐ v1.0.40 aarch64 事故（2026-12-27 crash report）：原生 arm64 发布构建
+# 此前不开本 feature，curl-sys 动态链了**构建机**的 Homebrew openssl，
+# LC_LOAD_DYLIB 写死 /opt/homebrew/opt/openssl@3/lib/libssl.3.dylib ⇒
+# 没装 Homebrew 的用户机器 dyld "Library missing"，main() 之前 SIGABRT。
+# 现在 apps/desktop/scripts/ci/build-mac.mjs 对**所有** macOS 架构接线：
+# 交叉 / universal 恒开；原生架构只要 Cargo.lock 里出现 openssl-sys 就开
+# （lock 里没有则不开，避免白编 openssl-src）。构建后还有二进制审计
+# （assertLinkedDylibsSound）拦任何非系统 / 非 bundle 相对的 install name。
+openssl-sys = { version = "0.9.115", optional = true, features = ["vendored"] }
+
+# Used by `process_registry::kill_pid_tree` on Windows to call
+# `OpenProcess` + `TerminateProcess` directly, instead of spawning
+# `taskkill.exe` (which on machines with AV DLL injection
+# — e.g. 腾讯电脑管家 — fails with 0xc0000142 STATUS_DLL_INIT_FAILED
+# and pops a Windows Error Reporting dialog). See
+# process_registry.rs:kill_pid_tree for the full rationale.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
+
+[features]
+vendored-openssl = ["dep:openssl-sys"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+
+# Patch indexmap 1.9.3 to come from the upstream GitHub source instead of
+# the rsproxy mirror. As of 2026-07-26, the rsproxy mirror serves a
+# mis-synced indexmap 1.9.3 whose `IndexMap` is `IndexMap<K, V, S>`
+# (no `S = RandomState` default). The GitHub tag has the correct
+# `IndexMap<K, V, S = RandomState>`. The bad signature breaks
+# schemars 0.8.22 with E0107:
+#   "struct takes 3 generic arguments but 2 generic arguments were supplied"
+#   --> schemars-0.8.22/src/lib.rs:12:32
+#       pub type Map<K, V> = indexmap::IndexMap<K, V>;
+# Patches redirect source for the whole dep graph; this is the
+# minimum-impact workaround until rsproxy re-syncs (or we switch
+# mirrors). Tracked in AGENTS.md §Cargo registry mirror.
+[patch.crates-io]
+indexmap = { git = "https://github.com/indexmap-rs/indexmap.git", tag = "1.9.3" }
+
+# objc2 0.6.4 + sysinfo 0.33.1 vendored with one-attribute patches that
+# REMOVE their `#[link(name = "objc", kind = "dylib")]` directives
+# (objc2/src/lib.rs, sysinfo/src/unix/apple/ffi.rs — both marked with
+# CLAWDAO-PATCH comments).
+#
+# Why (1.0.25 launch crash, macOS 26): rustc forwards one `-lobjc` per
+# emitting crate to the linker, and Objective-C objects (e.g.
+# objc2-exception-helper's try_catch.o) independently autolink libobjc
+# via embedded LC_LINKER_OPTION. Xcode 26's linker does not reliably
+# collapse these duplicates, so the final binary can carry MULTIPLE
+# LC_LOAD_DYLIB commands for /usr/lib/libobjc.A.dylib. macOS 26's dyld
+# treats a duplicate linked dylib as FATAL, before main():
+#
+#   Termination Reason: Namespace DYLD, Code 0,
+#   duplicate linked dylib '/usr/lib/libobjc.A.dylib'
+#
+# (1.0.25 universal release: 2 duplicate load commands per arch slice.)
+#
+# After these patches, NO Rust crate emits `-lobjc` on the link command
+# line (verified: zero `-lobjc` in the final cc invocation), so the one
+# remaining load command comes solely from the canonical Objective-C
+# autolink — exactly one, regardless of linker dedup behavior. The
+# objc runtime symbols used by objc2/sysinfo still resolve against that
+# single load. This is profile- and linker-independent (covers both
+# plain `cargo` and cargo-zigbuild/lld universal builds). The unused
+# `cocoa` / `objc 0.2` macOS deps were removed from this manifest for
+# the same reason: objc 0.2 is another `-lobjc` emitter.
+#
+# build-mac.mjs asserts no duplicate LC_LOAD_DYLIB per arch slice
+# (assertLinkedDylibsSound) so any future dependency that re-introduces
+# a `#[link(name = "objc")]` fails the build instead of shipping a
+# crash-at-launch binary. Remove these patches if upstream rustc/ld
+# starts deduping duplicate dylib loads reliably again.
+objc2 = { path = "vendor/objc2-0.6.4" }
+sysinfo = { path = "vendor/sysinfo-0.33.1" }
+# tract-linalg 0.21.10's build.rs only invokes `cc::Build::compile()` for
+# aarch64-pc-windows-msvc; cc::Build then asks cl.exe / clang to assemble
+# the MASM-style .S files it generates, which fails on Windows ARM64 with
+# `D9024` / `D9027` (cl.exe) or "unexpected token in argument list" (clang
+# GAS parser). The x86_64 path manually invokes ml64.exe via
+# `cc::windows_registry::find(&target, "ml64.exe")`; the aarch64 branch
+# needs the same treatment with armasm64.exe (and lib.exe for archiving).
+# Fix vendored locally — keep the patch minimal, gated on MSVC + aarch64.
+tract-linalg = { path = "vendor/tract-linalg-0.21.10" }

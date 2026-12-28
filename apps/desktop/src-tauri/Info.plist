@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ClawDao 需要访问您的麦克风以支持语音唤醒和语音输入功能。当您说出唤醒词时，系统会开始聆听您的语音指令。</string>
+	<!-- v1.0.34 / plan 097：浏览器默认语音识别（Web Speech API）在桌面端的「通行证」。
+	     macOS 桌面端是 WKWebView，而 WebKit **默认不向 WKWebView 宿主开放**
+	     语音识别（WebKit Bug 239816：「Web Speech API is available in Safari on
+	     iOS, but is not enabled for other WKWebView embedders」）
+	     ⇒ 表现是 `webkitSpeechRecognition` **存在**，但 start() 报
+	     `service-not-allowed`（用户看到「浏览器不支持语音识别」）。
+	     WebKit 工程师在同一条 Bug 里给出解法：宿主需声明
+	     **NSSpeechRecognitionUsageDescription**（WebKit 用 Speech framework
+	     做识别，权限由宿主 App 声明）。
+	     ⭐ 没有这一条 ⇒ 「不用装本地模型也能用语音输入」这条零配置路径在
+	     桌面端**根本走不通** ⇒ 麦克风只剩 FunASR 一条路。 -->
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>ClawDao 需要使用语音识别来把您的语音转成文字，用于语音输入功能。开启后，您可以直接说话输入消息，无需另外安装本地语音模型。</string>
+	<key>NSScreenCaptureDescription</key>
+	<string>ClawDao 需要截取屏幕内容以提供屏幕共享和远程协助功能。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>ClawDao 需要访问摄像头以支持虚拟形象、视频通话，以及录屏类技能（如 OpenScreen 的摄像头画中画）。</string>
+	<!-- 2026-11-03 / plan 088：录屏类技能会通过 AppleScript 操作其它 App（例如让
+	     被录制的窗口进入指定状态）。没有这条说明，tccd 的 hardened runtime 策略会
+	     直接拒绝 kTCCServiceAppleEvents，且不给弹窗。 -->
+	<key>NSAppleEventsUsageDescription</key>
+	<string>ClawDao 需要向其它应用发送 Apple Events，以支持录屏类技能（如 OpenScreen）自动操作被录制的窗口。</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>ClawDao 需要访问您的文稿文件夹以读取和保存本地模型配置文件。</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>ClawDao 需要访问您的桌面文件夹以读取和保存本地模型配置文件。</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>ClawDao 需要访问您的下载文件夹以读取和保存本地模型配置文件。</string>
+	<!-- v1.0.27 — Plan 36: 注册 clawdao:// scheme 让 DDN-Hub 应用市场「安装」按钮唤起桌面端 -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>net.clawdao</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>clawdao</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,65 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability for the main window",
+  "windows": ["main", "overlay", "overlay-*"],
+  "remote": {
+    "_comment": "plan 076 W6 / A12 —— 主窗口切到 gateway 托管的前端后，页面 origin 变成 http://127.0.0.1:5291（生产）。Tauri v2 的 ACL 判定（tauri-2.11.0/src/ipc/authority.rs:58 Origin::matches）只匹配 capability 显式列出的 remote.urls —— 没列的 origin 一律按 ExecutionContext::Local 处理 ⇒ 远程 origin 上的插件命令（dialog / fs / store / opener / deep-link）会被直接拒绝 ⇒ 桌面端会「失去原生能力」。加这一段 = 把同一套权限也授予本机 gateway origin。pattern 走 URLPattern 语义（tauri-utils-2.9.0/src/acl/mod.rs:279 RemoteUrlPattern），空 pathname 自动变 * ⇒ 这里不必带路径。⭐ 2026-10-23：dev 形态的 gateway 监听**开发端口 5292**（生产才是 5291）⇒ 开发端口的 origin 也必须放行，否则 dev 下切到 gateway origin 会丢原生能力。",
+    "urls": [
+      "http://127.0.0.1:5291",
+      "http://localhost:5291",
+      "http://127.0.0.1:5292",
+      "http://localhost:5292"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:default",
+    {
+      "identifier": "shell:allow-open",
+      "_comment": "安全审计 2026-12-07：原 `path: \"**\"` 允许 renderer 用系统默认程序打开任意文件（含 ~/.ssh 私钥等）。实际调用点（`accountWebLogin` / Marketplace / App.tsx）都是**外部 URL** ⇒ URL 走 shell 插件无需 path scope；本地文件预览走 `opener:allow-open-path`（下方单独授权）。此处只放行 http(s) URL，彻底移除任意 path。",
+      "allow": [
+        { "url": "https://**" },
+        { "url": "http://localhost:**" },
+        { "url": "http://127.0.0.1:**" }
+      ]
+    },
+    "dialog:default",
+    "dialog:allow-ask",
+    "dialog:allow-confirm",
+    "dialog:allow-message",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file",
+    "fs:allow-read-file",
+    "fs:allow-write-file",
+    "fs:allow-copy-file",
+    "fs:allow-mkdir",
+    "fs:allow-read-dir",
+    "fs:allow-remove",
+    "fs:allow-exists",
+    {
+      "identifier": "fs:scope",
+      "_comment": "v1.0.30 W3 风险 3 — fs scope 最小化：去 $HOME/**（让 deny list .ssh/.aws/.gnupg 真正生效）。plan 058 §3。",
+      "allow": [
+        "$HOME/.clawdao/**",
+        "$HOME/ClawDao/**",
+        "$APPDATA/**",
+        "$DOCUMENT/**",
+        "$DESKTOP/**",
+        "$DOWNLOAD/**"
+      ],
+      "deny": [
+        "$HOME/.ssh/**",
+        "$HOME/.aws/**",
+        "$HOME/.gnupg/**"
+      ]
+    },
+    "store:default",
+    "opener:default",
+    "opener:allow-open-path",
+    {
+      "identifier": "deep-link:allow-get-current",
+      "_comment": "v1.0.31 — Tauri 2 ACL fail-closed：capability 未列此权限时，前端 `getCurrent()`(DesktopAuthCallbackHandler / MarketplaceInstallHandler 的 cold-start 补偿路径) 必被拒 —— `deep-link.get_current not allowed. Permissions associated with this command: deep-link:allow-get-current, deep-link:default` → 每次挂载刷 2 条 warn。Rust 侧 tauri_plugin_deep_link::init() 已注册，但注册 ≠ JS 可调，权限必须显式列。登录主路径是 auth_loopback.rs 的 127.0.0.1 loopback（本权限缺失不影响登录，只影响冷启动 URL 补偿 + marketplace 唤起）。"
+    }
+  ]
+}

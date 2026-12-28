@@ -1,0 +1,135 @@
+name: Windows build check (A14/A20)
+
+# ⭐⭐⭐ **这个 workflow 故意「只构建、不发布」**。
+#
+# 为什么单独开一个，而不是复用 `release.yml`：
+#   `release.yml` 的 `build-win` job 会
+#   ① 构建 → ② 上传 **S3** → ③ 生成并签名 manifest → ④ 推 **GH Pages 镜像**
+#   ⇒ 那是**对外可见的发布动作**（要 secrets、要 app-id、要 minisign 私钥）
+#   ⇒ 不适合当「A14 能不能出包」的**日常判据**。
+#
+# 本 workflow 只做：
+#   ① 在 `windows-latest` 上真构建（x64 + arm64 + universal）
+#   ② 跑**产物断言**（NSIS .exe 与 WiX .msi 都要在）
+#   ③ 把产物作为 **GitHub Actions artifact** 上传（**不发布**）
+#
+# ⇒ 触发方式：手动（workflow_dispatch）或对 `dev` 提 PR
+# ⇒ 不需要任何 secret ⇒ 任何人 fork 一下都能跑
+#
+# ⭐ A14「.msi 仍可出包」的可判定口径就在这一步：
+#   产物目录里缺 `.msi`（或 `.exe`）⇒ **这个 job 变红**。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号（须与根 package.json 一致；留空 = 读根 package.json）"
+        required: false
+        type: string
+      arch:
+        description: "只构建某一个架构（留 all = 三个都打；universal 不能单独打）"
+        required: false
+        default: "all"
+        type: choice
+        options: [all, x64, arm64]
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "packages/**"
+      - "scripts/**"
+      - "package.json"
+      - "yarn.lock"
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build-win-check:
+    name: Build Windows installers (no publish)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="$(node -p "require('./package.json').version")"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "::notice::Building Windows installers for version $VERSION"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Activate Yarn 1.22.22
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
+
+      - name: Cache cargo + target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-win-check-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-win-check-
+
+      - name: Install minisign
+        shell: bash
+        run: choco install -y minisign
+
+      - name: yarn install
+        run: yarn install --frozen-lockfile
+
+      # ⭐ 不传 UPDATER_KEY_B64 ⇒ `load-updater-key.mjs` 会「跳过并告警」
+      #   （"so a keyless build still works"）⇒ 本 job 不需要任何 secret。
+      #
+      # ⭐⭐ **必须用根 `yarn build`**（与 `release.yml` 的 `build-win` job **同一条命令**）：
+      #   根 `yarn build` = `preflight` + **前端构建**（`packages/web` → `copy-web-dist`）
+      #     + `build:ci`（`build-desktop.mjs` → win32 上委托给 `build-win-all.mjs`）
+      #   ⇒ 直接调 `yarn workspace @clawdao/desktop run build:win:all` 会**漏掉前端构建**
+      #     ⇒ Tauri 找不到 `frontendDist` ⇒ 构建失败（那不是我们要验的东西）。
+      #   ⇒ 用同一条命令 ⇒ 验的才是**真实发布链路**。
+      #
+      # ⭐ `CLAWDAO_BUILD_WIN_TARGET` 是 `win-target.mjs` 的**文档化单架构 opt-in**
+      #   （只认 `x64` / `arm64`；**空串 = 不钉死 = 三个都打**；
+      #   `universal` 不能单独打 —— 它要先有另外两个的产物）
+      #   ⇒ 传 `universal` 会被判 `badArch` **直接抛错** ⇒ 故选项里没有它。
+      - name: Build Windows installers
+        env:
+          CLAWDAO_BUILD_WIN_TARGET: ${{ github.event.inputs.arch && github.event.inputs.arch != 'all' && github.event.inputs.arch || '' }}
+        run: yarn build
+
+      # ⭐⭐⭐ **这就是 A14 的判据**：产物里必须同时有 NSIS .exe 与 WiX .msi
+      #   （`arch=all` 时三个架构都要齐；钉了单架构就只查那一个）
+      - name: Assert Windows artifacts (A14)
+        shell: bash
+        run: |
+          ARCH="${{ github.event.inputs.arch || 'all' }}"
+          node apps/desktop/scripts/ci/verify-win-artifacts.mjs \
+            --version "${{ steps.version.outputs.VERSION }}" \
+            --arch "$ARCH" \
+            --dir "release/${{ steps.version.outputs.VERSION }}"
+
+      # ⭐ 只上传到 Actions artifact ⇒ **不发布**（不碰 S3 / 不建 release / 不推镜像）
+      - name: Upload artifacts (Actions artifact only — not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-check-${{ steps.version.outputs.VERSION }}
+          path: release/${{ steps.version.outputs.VERSION }}/
+          if-no-files-found: error
+          retention-days: 14

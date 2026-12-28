@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Agent
+metadata:
+  name: opencode
+  displayName: OpenCode
+  description: "AI coding agent with multi-client support. Runs as a local server with OpenAPI-compatible REST API."
+  icon: "https://opencode.ai/favicon.ico"
+  version: "1.0.0"
+  author: "OpenCode Team"
+  tags: ["coding", "cli", "open-source", "llm"]
+spec:
+  type: "opencode"
+  detect:
+    commands: ["opencode", "--version"]
+    paths:
+      - "/usr/local/bin/opencode"
+      - "/opt/homebrew/bin/opencode"
+      - "$HOME/.local/bin/opencode"
+    envVars: ["OPENCODE_API_KEY"]
+  install:
+    macos: "brew install opencode"
+    linux: "curl -fsSL https://opencode.ai/install.sh | sh"
+    windows: "winget install OpenCode"
+  runtime:
+    startCommand: "opencode serve --port {{PORT}} --cors {{CLAWDAO_ORIGIN}}"
+    healthCheck:
+      http: "http://localhost:{{PORT}}/health"
+      interval: "5s"
+    env:
+      - name: OPENCODE_SERVER_PASSWORD
+        valueFrom: "clawdao_secret"

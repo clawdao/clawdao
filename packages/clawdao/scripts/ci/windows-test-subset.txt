@@ -1,0 +1,65 @@
+# packages/clawdao/scripts/ci/windows-test-subset.txt
+#
+# ⭐⭐ Windows CI 门禁的**测试子集清单 —— 唯一真值**。
+#
+# 谁读它：
+#   1. `.github/workflows/windows-test.yml` 的 `bun test` 步骤（**逐行**读，展开成参数）；
+#   2. `src/server/__tests__/cl3-windows-ci-wiring.test.ts` 的接线守卫（逐行校验）。
+#   ⇒ 改这里一处，两边同时生效（单一机制原则）；**不许**在 workflow 里再抄一份列表。
+#
+# 格式：每行一个路径（相对 `packages/clawdao/`），`#` 起为注释，空行忽略。
+#
+# ── 为什么是**显式清单**而不是 `bun test src` 或通配 ────────────────────────
+#   ① 本仓 `bun test src` 有**既有失败**（测量时 1 条：命令注册表完整性）⇒
+#      全量一上 Windows，job **恒红** ⇒ 恒红 = 没有门禁（用户会直接忽略它）。
+#   ② 通配（`bun test src/server/__tests__/*session*`）会「想当然地」把文件算进来：
+#      新加的文件可能被连带、也可能因为命名不合通配而**从没被跑过**，
+#      而两种情况的 CI 输出长得一模一样。⇒ 显式清单 + 「每个文件必须存在」的校验。
+#   ③ 这一步的判据是「Windows 上真能落盘」，不是「覆盖率」⇒ 只收**会话文件名 /
+#      会话身份 / 派工链**这条线上的文件。
+#
+# ── 收录口径 ──────────────────────────────────────────────────────────────
+#   CL-3 现场：会话文件名（`:` 是 Windows 的 ADS 分隔符 ⇒ 派工 100% ENOENT）
+#     · session-filename / session-file：转义 + 写盘 + 可诊断错误（CL-3 本体）
+#     · session-identity*：key ⇄ 文件名的**唯一映射**（CL-3 改的就是这里）
+#     · session-migrate / migrateLegacySessionsDir：老会话目录迁移（会真搬文件）
+#     · session-rotation / active-session-state / session-endpoint：轮转与状态落盘
+#     · dispatch-* / fix*dispatch* / plan1*dispatch*：派工链（CL-3 的受害路径）
+#   ⚠️ 新增这个方向上的测试文件 ⇒ **必须**加进本清单，否则它在 Windows 上从未跑过。
+
+# ── CL-3 本体（26 条 R1~R5；含 win32 规则与模拟 platform 的分支）────────────
+src/server/__tests__/cl3-win-file-name.test.ts
+
+# ── 会话身份 ⇄ 文件名（唯一映射；CL-3 的改动面）──────────────────────────
+src/server/__tests__/session-identity.test.ts
+src/server/__tests__/session-identity-provenance.test.ts
+src/server/__tests__/plan093-session-identity.test.ts
+src/server/__tests__/session-fingerprint.test.ts
+src/server/__tests__/session-owner-capability.test.ts
+src/server/__tests__/plan134-execution-session-key.test.ts
+
+# ── 会话目录 / 文件落盘（真 mkdir + 真写盘 + 真读回）────────────────────
+src/server/__tests__/session-endpoint.test.ts
+src/server/__tests__/session-migrate.test.ts
+src/server/__tests__/migrateLegacySessionsDir.test.ts
+src/server/__tests__/session-rotation.test.ts
+src/server/__tests__/active-session-state.test.ts
+src/server/__tests__/sessionModelRepin.test.ts
+src/server/__tests__/sessionProjectMap.test.ts
+
+# ── 派工链（CL-3 的受害路径：会话文件写不出来 ⇒ 派工 100% 失败）──────────
+src/server/__tests__/dispatch-report-digest.test.ts
+src/server/extensions/__tests__/dispatch-report-summary.test.ts
+src/server/__tests__/fix-38-self-dispatch.test.ts
+src/server/__tests__/fix-42-dispatch-deadloop.test.ts
+src/server/__tests__/fix-43-async-dispatch-and-settlement.test.ts
+src/server/__tests__/fix-71-dispatch-activation.test.ts
+src/server/__tests__/fix39-single-dispatch-chain.test.ts
+src/server/__tests__/fix52-dispatch-model-and-alias.test.ts
+src/server/__tests__/fix53-dispatch-session-per-task.test.ts
+src/server/__tests__/plan145-dispatch-cross-session.test.ts
+src/server/__tests__/plan147-dispatch-supersede-and-question-visibility.test.ts
+src/server/__tests__/plan155-duplicate-dispatch-terminate.test.ts
+src/server/__tests__/plan156-dispatch-control-tools.test.ts
+src/server/__tests__/plan177-dispatch-task-identity-and-queue.test.ts
+src/server/__tests__/space-ai-dispatch.test.ts

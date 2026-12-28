@@ -1,0 +1,385 @@
+# Dockerfile.clawdao-builder
+#
+# Linux build environment for ClawDao Tauri 2 desktop app.
+#
+# Manual interactive usage (the primary intent — user types commands
+# inside the container):
+#
+#   docker run -it --rm -v "$PWD":/workspace clawdao-builder
+#   # container opens a bash shell; then run any of:
+#   root@abc123:/workspace# yarn release --version 1.0.25 --skip-verify
+#   root@abc123:/workspace# yarn build:linux
+#   root@abc123:/workspace# yarn install
+#   ...
+#   root@abc123:/workspace# exit
+#
+# One-shot usage (CMD override — runs the command, exits):
+#
+#   docker run --rm -v "$PWD":/workspace clawdao-builder \
+#     yarn release --version 1.0.25 --skip-verify
+#
+# Release credentials are NOT baked into the image. Pass them via
+# `-e KEY=value` or `--env-file .env.production.local`:
+#
+#   docker run -it --rm -v "$PWD":/workspace \
+#     --env-file .env.production.local \
+#     -e UPDATER_KEY_B64="$(base64 -i ~/.tauri/updater.key)" \
+#     clawdao-builder
+#
+# All required toolchain (apt packages + node 22 + cargo rsproxy.cn
+# mirror) is baked in. Rustup is installed at runtime via
+# /usr/local/bin/install-rustup — see step 2 comment for details.
+# Cache: each RUN layer is cached by Docker. First build ~3-5 min
+# (apt + node). Pure source changes do NOT invalidate the image —
+# `git pull && docker run` is enough. Only toolchain upgrades (apt
+# pkg bump / nvm node major) need a `docker build` round.
+#
+# Base image: Ubuntu 24.04 LTS (noble). Produces .deb installable on
+# 24.04+ and AppImage runnable on 22.04+. Earlier attempts to use
+# 22.04 hit two blockers: (a) minisign is NOT in jammy apt (added
+# in noble), and (b) the Debian bookworm .deb fallback at
+# ftp.debian.org was unreachable from this network. If you need
+# 22.04 .deb support specifically, the workaround is `apt-add-repository
+# "deb http://archive.ubuntu.com/ubuntu noble main universe"` +
+# cross-grade, but that's a bigger surgery than this build env warrants.
+
+FROM ubuntu:24.04
+
+# Avoid tzdata / conffile prompts during apt-get, force UTF-8 for
+# paths/strings tauri build may surface.
+ENV DEBIAN_FRONTEND=noninteractive
+ENV LANG=C.UTF-8
+ENV LC_ALL=C.UTF-8
+ENV CARGO_TERM_COLOR=never
+
+# Pin toolchain locations so build scripts and user commands can
+# rely on them.
+ENV RUSTUP_HOME=/root/.rustup
+ENV CARGO_HOME=/root/.cargo
+
+# Speed: rewrite Ubuntu archive/ports/security to a CN mirror BEFORE
+# the first apt-get. archive.ubuntu.com (amd64) and ports.ubuntu.com
+# (arm64 — pulled automatically on Apple Silicon) are glacial from
+# CN. Aliyun mirrors both trees under one host. Override for non-CN:
+#   docker build --build-arg APT_MIRROR=archive.ubuntu.com ...
+# Tuna / USTC / Tencent also work, just set APT_MIRROR accordingly.
+#
+# Sources file format differs by Ubuntu version:
+#   22.04 jammy : /etc/apt/sources.list             (one-line `deb ...`)
+#   24.04 noble+: /etc/apt/sources.list.d/ubuntu.sources (deb822)
+# Sed both, no-op on the one that doesn't exist.
+ARG APT_MIRROR=mirrors.aliyun.com
+RUN set -eux; \
+    for f in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do \
+      [ -f "$f" ] || continue; \
+      sed -i -E \
+        -e "s|http://archive\.ubuntu\.com/ubuntu/?|http://${APT_MIRROR}/ubuntu|g" \
+        -e "s|http://ports\.ubuntu\.com/ubuntu-ports/?|http://${APT_MIRROR}/ubuntu-ports|g" \
+        -e "s|http://security\.ubuntu\.com/ubuntu/?|http://${APT_MIRROR}/ubuntu|g" \
+        "$f"; \
+    done
+
+# ── 1. System packages for Tauri 2 + Linux bundle build ───────────
+# webkit2gtk-4.1 (Tauri 2 backend on Ubuntu 22.04+), minisign
+# (Tauri updater manifest signing; in noble universe), rsync (for
+# build-linux-vm.mjs cross-arch staging), cmake (aws-lc-sys / rustls
+# build dep), xdg-utils (Tauri's linuxdeploy copies /usr/bin/xdg-open
+# into the AppImage when `bundle.linux.appimage.bundleXdgOpen` is
+# true — default in tauri.conf.json), and the GTK/X11 dev libs Tauri
+# needs.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential cmake curl wget file ca-certificates unzip git \
+      libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+      libasound2-dev squashfs-tools rsync minisign xdg-utils \
+      libwebkit2gtk-4.1-dev libxdo-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+# ── 1c. Tauri bundler tools (linuxdeploy + AppRun + plugins) ────────
+# Tauri 2's AppImage bundler downloads 5 things from GitHub:
+#   - AppRun-{arch}                 github.com/tauri-apps/binary-releases
+#   - linuxdeploy-{arch}.AppImage   github.com/tauri-apps/binary-releases
+#   - linuxdeploy-plugin-gtk.sh     raw.githubusercontent.com/tauri-apps/...
+#   - linuxdeploy-plugin-gstreamer.sh raw.githubusercontent.com/tauri-apps/...
+#   - linuxdeploy-plugin-appimage-{arch}.AppImage  github.com/linuxdeploy/...
+# If any download fails (typical from CN: "Peer disconnected"),
+# `tauri build` aborts with that exact error.
+#
+# Tauri caches them at $XDG_CACHE_HOME/tauri/ (default ~/.cache/tauri/);
+# if files exist, download is skipped. We pre-download both arches via
+# GH proxy mirrors, store at /usr/local/share/tauri-bundler/ (NOT in
+# /root — that path gets overridden by the clawdao-home volume mount),
+# and the install-tauri-tools runtime script (run once after `make up`)
+# copies them into ~/.cache/tauri/.
+#
+# Try ghproxy.net first (most stable for GH releases), fall back to
+# ghfast.top, then github.com direct. The image is built once; any
+# single mirror succeeding is enough.
+RUN set -eux; \
+    install_dir=/usr/local/share/tauri-bundler; \
+    mkdir -p "$install_dir"; \
+    download() { \
+      # $1 = host (github.com | raw.githubusercontent.com) \
+      # $2 = path (leading slash required) \
+      # $3 = output path \
+      local host="$1" path="$2" out="$3"; \
+      for base in \
+        "https://ghproxy.net/https://${host}" \
+        "https://ghfast.top/https://${host}" \
+        "https://${host}"; do \
+        # Retry up to 3 times on transient failure (slow mirrors); max-time \
+        # 300s handles the 16MB AppImage even on a 50 KB/s link. \
+        local attempt=1 rc=1; \
+        while [ $attempt -le 3 ]; do \
+          echo "  trying [$attempt/3] $base$path"; \
+          if curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 \
+              --retry 2 --retry-delay 5 --retry-all-errors \
+              "$base$path" -o "$out"; then \
+            echo "  ok: $out ($(stat -c %s "$out") bytes)"; \
+            return 0; \
+          fi; \
+          rc=$?; \
+          attempt=$((attempt + 1)); \
+        done; \
+      done; \
+      echo "  FAILED all mirrors: https://${host}${path}" >&2; \
+      return 1; \
+    }; \
+    for arch in aarch64 x86_64; do \
+      download "github.com" "/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-${arch}" \
+               "$install_dir/AppRun-${arch}"; \
+      download "github.com" "/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-${arch}.AppImage" \
+               "$install_dir/linuxdeploy-${arch}.AppImage"; \
+      download "github.com" "/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-${arch}.AppImage" \
+               "$install_dir/linuxdeploy-plugin-appimage-${arch}.AppImage"; \
+    done; \
+    download "raw.githubusercontent.com" "/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh" \
+             "$install_dir/linuxdeploy-plugin-gtk.sh"; \
+    download "raw.githubusercontent.com" "/tauri-apps/linuxdeploy-plugin-gstreamer/master/linuxdeploy-plugin-gstreamer.sh" \
+             "$install_dir/linuxdeploy-plugin-gstreamer.sh"; \
+    chmod +x "$install_dir"/*; \
+    ls -la "$install_dir"
+
+# ── 2. Rustup is NOT baked into the image ─────────────────────────
+# Stable aarch64 toolchain is ~150 MB; nightly ~400 MB. Even on
+# rsproxy.cn the install takes 3-10 min and breaks layer cache when
+# stable rolls (~every 6 weeks) or nightly rolls (daily). Instead,
+# rustup is installed at runtime via /usr/local/bin/install-rustup.
+# First time inside the container:
+#
+#   docker run -it --rm -v "$PWD":/workspace clawdao-builder
+#   root@abc:/# install-rustup        # ~3 min on rsproxy.cn
+#   root@abc:/# rustc --version
+#
+# Persist ~/.cargo + ~/.rustup across `docker run --rm` invocations
+# by bind-mounting them:
+#
+#   docker run -it --rm \
+#     -v "$PWD":/workspace \
+#     -v ~/.cargo:/root/.cargo \
+#     -v ~/.rustup:/root/.rustup \
+#     clawdao-builder
+#
+# Override the mirror or toolchain via env:
+#   RUSTUP_DIST_SERVER=https://mirrors.tuna.tsinghua.edu.cn/rustup \
+#   RUSTUP_TOOLCHAIN=nightly install-rustup
+
+# ── 3. Node 22 + corepack + yarn from npmmirror (no nvm) ───────────
+# nvm is a dev convenience (multiple node versions); a build container
+# wants exactly one fixed version. Direct download from npmmirror
+# skips the raw.githubusercontent.com + nodejs.org hops that burn
+# 1-2 min per cold build in CN. Pin via --build-arg NODE_VERSION=...
+# if you need reproducibility.
+ARG NODE_MAJOR=22
+RUN set -eux; \
+    ARCH="$(dpkg --print-architecture)"; \
+    case "$ARCH" in \
+      amd64) NODE_ARCH=x64 ;; \
+      arm64) NODE_ARCH=arm64 ;; \
+      *) echo "unsupported arch: $ARCH"; exit 1 ;; \
+    esac; \
+    NODE_VERSION="${NODE_VERSION:-$(curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 30 -fsSL \
+      https://nodejs.org/dist/index.json | \
+      grep -oE '"v'"${NODE_MAJOR}"'\.[0-9]+\.[0-9]+"' | head -1 | tr -d 'v"')}"; \
+    echo "Installing node ${NODE_VERSION} (${NODE_ARCH})"; \
+    curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL \
+      "https://npmmirror.com/mirrors/node/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" \
+    | tar -xJ -C /usr/local --strip-components=1 --no-same-owner; \
+    ln -sf /usr/local/bin/node /usr/local/bin/nodejs; \
+    node --version; \
+    npm --version; \
+    corepack enable; \
+    yarn --version
+
+# ── 4. Cargo registry mirror (rsproxy.cn, sparse protocol) ─────────
+# Restricted-network build accelerator. The project-level
+# apps/desktop/src-tauri/.cargo/config.toml already configures the
+# same `rsproxy-sparse` source, so this user-level copy is a defensive
+# mirror: it makes the registry apply to ANY cargo command run in the
+# container, not just builds inside the Tauri crate.
+# Idempotent: skip if the user-level config already has a
+# [source.crates-io] block (e.g. host bind-mounted $HOME/cargo).
+RUN mkdir -p /root/.cargo \
+ && if ! grep -q '^\[source\.crates-io\]' /root/.cargo/config.toml 2>/dev/null; then \
+      printf '\n[source.crates-io]\nreplace-with = "rsproxy-sparse"\n\n[source.rsproxy-sparse]\nregistry = "sparse+https://rsproxy.cn/index/"\n\n[registries.rsproxy]\nindex = "sparse+https://rsproxy.cn/index/"\n' \
+        >> /root/.cargo/config.toml; \
+    fi
+
+# ── 4b. install-rustup script (runtime toolchain installer) ────────
+# Called once at first `docker run` — see step 2 header comment.
+# Auto-picks the fastest mirror by timing a parallel HEAD-style fetch
+# of dist/channel-rust-stable.toml (~1 KB, present on every rustup
+# mirror). Then installs rustup + toolchain from that mirror, with
+# the others as fallback if the chosen one fails mid-install.
+RUN cat > /usr/local/bin/install-rustup <<'RUSTUP_EOF'
+#!/usr/bin/env bash
+# install-rustup — install rustup + toolchain at container runtime,
+# AND seed Tauri bundler tools into ~/.cache/tauri/ so AppImage build
+# doesn't need GitHub. Honors RUSTUP_DIST_SERVER (overrides auto-select)
+# and RUSTUP_TOOLCHAIN (default: stable). Idempotent on the rust side:
+# bails out of the install only when cargo actually runs; repairs
+# partial installs (rustup binary present but no default toolchain).
+# The tauri-tools seed ALWAYS runs, even when rustup is a no-op —
+# otherwise a stale /root from a previous `make reset` would still
+# have rust but no ~/.cache/tauri/ content.
+set -eux
+
+RUST_DONE=0
+
+if command -v cargo >/dev/null 2>&1 && cargo --version >/dev/null 2>&1; then
+  echo "install-rustup: cargo already present ($(cargo --version)), skipping rustup install"
+  RUST_DONE=1
+elif command -v rustup >/dev/null 2>&1; then
+  # Partial install: rustup is on PATH but cargo can't pick a toolchain.
+  echo "install-rustup: rustup present but no default toolchain — running 'rustup default stable'"
+  rustup default "${RUSTUP_TOOLCHAIN:-stable}"
+  # shellcheck disable=SC1091
+  . "$HOME/.cargo/env"
+  rustc --version
+  cargo --version
+  RUST_DONE=1
+fi
+
+if [ "$RUST_DONE" -eq 0 ]; then
+  : "${RUSTUP_TOOLCHAIN:=stable}"
+  MIRRORS=(
+    https://mirrors.tuna.tsinghua.edu.cn/rustup
+    https://mirrors.ustc.edu.cn/rust-static
+    https://mirrors.aliyun.com/rustup
+    https://rsproxy.cn
+  )
+
+  # Probe each mirror in parallel by fetching the ~1 KB channel manifest.
+  # time_total is seconds with 6 decimals — sort ascending, pick first.
+  # Note: NO `2>&1` on the subshell redirect — `set -x` writes trace
+  # output to stderr, and redirecting stderr into the result file would
+  # pollute it with lines like "++ local t" that sort before real URLs.
+  fastest_mirror() {
+    local tmpdir
+    tmpdir=$(mktemp -d)
+    local i=0
+    for mirror in "${MIRRORS[@]}"; do
+      (
+        local t
+        t=$(curl --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time 10 \
+            -sSf -o /dev/null -w '%{time_total}' \
+            "${mirror}/dist/channel-rust-stable.toml" 2>/dev/null) || t=999
+        printf '%s\t%s\n' "${t:-999}" "$mirror"
+      ) > "$tmpdir/$i" &
+      i=$((i + 1))
+    done
+    wait
+    cat "$tmpdir"/* | sort -n | head -1 | cut -f2
+    rm -rf "$tmpdir"
+  }
+
+  if [ -n "${RUSTUP_DIST_SERVER:-}" ]; then
+    SELECTED="$RUSTUP_DIST_SERVER"
+    echo "install-rustup: using user-provided RUSTUP_DIST_SERVER=$SELECTED"
+  else
+    echo "install-rustup: probing ${#MIRRORS[@]} mirrors..."
+    SELECTED=$(fastest_mirror)
+    echo "install-rustup: fastest mirror = $SELECTED"
+  fi
+  echo "install-rustup: RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN"
+
+  # Try selected first, then the rest (in original order, skip dupes).
+  ORDERED=("$SELECTED")
+  for m in "${MIRRORS[@]}"; do
+    [ "$m" != "$SELECTED" ] && ORDERED+=("$m")
+  done
+
+  for mirror in "${ORDERED[@]}"; do
+    echo "install-rustup: trying RUSTUP_DIST_SERVER=$mirror"
+    if RUSTUP_DIST_SERVER="$mirror" \
+       RUSTUP_UPDATE_ROOT="${RUSTUP_UPDATE_ROOT:-${mirror}/rustup}" \
+       curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 180 -sSf \
+         https://sh.rustup.rs \
+         | sh -s -- -y --default-toolchain "$RUSTUP_TOOLCHAIN" \
+                    --profile minimal --no-modify-path; then
+      break
+    fi
+  done
+  # shellcheck disable=SC1091
+  . "$HOME/.cargo/env"
+  rustc --version
+  cargo --version
+fi
+
+# Always seed Tauri bundler tools (regardless of whether rustup ran).
+# install-tauri-tools itself is idempotent — no-op if ~/.cache/tauri/
+# is already populated.
+install-tauri-tools
+RUSTUP_EOF
+RUN chmod +x /usr/local/bin/install-rustup
+
+# ── 4c. install-tauri-tools script (runtime AppImage bundler prep) ──
+# Called once at first `make up` (or manually). Pre-stages Tauri
+# bundler tools into ~/.cache/tauri/, where Tauri looks for them.
+# After this runs, Tauri skips its own GitHub downloads entirely —
+# no CN network risk.
+#
+# The script is a real file in this dir (not a heredoc) so it can be
+# inspected, edited, or `docker cp`-ed into a running container without
+# rebuilding the image. Two source modes:
+#   1. copy from /usr/local/share/tauri-bundler/ (baked by step 1c)
+#   2. direct download from GH mirror — fallback when source 1 absent
+# Idempotent: re-runs are no-ops if ~/.cache/tauri/ already populated.
+COPY docker/install-tauri-tools.sh /usr/local/bin/install-tauri-tools
+RUN chmod +x /usr/local/bin/install-tauri-tools
+
+# ── 5. PATH — node binaries are symlinked into /usr/local/bin above,
+# cargo is at $CARGO_HOME/bin. We add $CARGO_HOME/bin explicitly for
+# the rare case where a subshell inherits a clean PATH.
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+# ── 6. Workspace + welcome banner ─────────────────────────────────
+# When the user runs `docker run -it …`, bash starts in /workspace
+# (the host bind mount). The welcome banner at the bottom of .bashrc
+# orients them to the available commands. BuildKit heredoc; this
+# requires DOCKER_BUILDKIT=1 (default on Docker ≥ 20.10).
+WORKDIR /workspace
+RUN cat >> /root/.bashrc <<'BASHRC_EOF'
+
+echo "── ClawDao Linux build container ──"
+echo "  toolchain: node $(node --version 2>/dev/null)  yarn $(yarn --version 2>/dev/null)"
+echo "  rust:      $(rustc --version 2>/dev/null || echo 'not installed — run: install-rustup')"
+echo "  tauri:     $(ls ~/.cache/tauri 2>/dev/null | wc -l | xargs -I{} echo '{} files cached' || echo 'not installed — run: install-tauri-tools')"
+echo "  workspace: $(pwd)  (host bind mount at /workspace)"
+echo ""
+echo "  install-rustup:      one-time rustup + tauri tools install (~3 min)"
+echo "  install-tauri-tools: re-seed tauri bundler tools only (idempotent)"
+echo "  release:   yarn release --version X.Y.Z --skip-verify"
+echo "  build:     yarn build:linux"
+echo "  install:   yarn install"
+echo "  exit:      Ctrl-D or exit"
+echo "─────────────────────────────────────"
+BASHRC_EOF
+
+# CMD is bash (not ENTRYPOINT). Rationale:
+#   - `docker run -it clawdao-builder` → user enters the shell and
+#     types commands themselves
+#   - `docker run clawdao-builder yarn release --version 1.0.25
+#     --skip-verify` → CMD override, runs the one-shot command
+# ENTRYPOINT would prevent the override form.
+CMD ["/bin/bash"]
