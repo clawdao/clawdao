@@ -1516,6 +1516,49 @@ node apps/desktop/scripts/ci/consolidate-bundles.mjs
 > (`/var/folders/…/T/clawdao-*-keychain-db/resign.keychain-db`)。它会让 `codesign` / `security`
 > 每次都多搜一个不存在的钥匙串。清理:`security list-keychains -d user -s <login> <system>`。
 
+### 12.14 升级时选「先卸载」报 `Error launching installer`(Windows,2026-12-29)
+
+**症状**:装新版时,在「已安装」页选「先卸载旧版」,弹一个标题为 **NSIS Error** 的框,正文 `Error launching installer`,安装中止。
+
+**这行英文是 Tauri 的中文翻译**:`$(unableToUninstall)` 在 Tauri 的 `SimpChinese.nsh` 里字面就是
+"Error launching installer"(本该是「无法卸载旧版」)。所以它不是「英文界面漏翻」,而是这条**路径本身**失败了。
+
+**根因**:安装目录被记在一个**带 publisher 的注册表键**里。
+
+| 环节 | 模板代码 | 含义 |
+|---|---|---|
+| 写入 | `WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR` | `${MANUPRODUCTKEY}` = `Software\<publisher>\<产品名>`,publisher 来自 `tauri.conf.json` 的 `bundle.publisher` |
+| 读取 | `ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""` | 「先卸载」时取旧装目录,再拼成 `"<卸载器路径>" _?=$4` 交给旧卸载器 |
+
+**publisher 一改,旧键就查不到了** ⇒ `$4` 为空 ⇒ 命令行变成 `"…\uninstall.exe" _?=`
+⇒ 卸载器拿不到要删的目录 ⇒ 退出码非 0 ⇒ 弹 `$(unableToUninstall)`。
+
+本机实证:旧装 1.0.40 的目录记在 `Software\利姆斯科技\ClawDao`(以及更早的 `ddn` / `DDN Team`)下,
+而当前 `bundle.publisher` 是 `ClawDao Labs` ⇒ `Software\ClawDao Labs\ClawDao` 根本不存在 ⇒ `$4` 空。
+
+**修法**(改自有 NSIS 模板,三块**纯插入**的标记补丁 —— 改上游行会破坏
+`sync-nsis-template.mjs --check` 的逐字节比对):
+
+1. `ClawDaoResolveInstallDir`:先读 `${MANUPRODUCTKEY}`;为空时回退读 **`${UNINSTKEY}` 的 `InstallLocation`**
+   (判定「已安装」用的就是那个键,**与 publisher 无关**),并剥掉 NSIS 写入时带的字面引号;
+2. 「先卸载」分支调用它;
+3. `RestorePreviousInstallLocation`(沿用旧安装目录)也调用它 —— 否则装到自定义目录的用户,
+   新版会被悄悄装到 `%LOCALAPPDATA%`,旧版还留在原处。
+
+解析结果会**写回** `${MANUPRODUCTKEY}` 的默认值(自愈),这样上游紧跟其后那行 `ReadRegStr` 就能读到值。
+
+> ⚠ **剥引号只能用 `${StrRep}`,不能用 `StrCpy`**。NSIS 的 `StrCpy` 第三个参数是**长度**
+> (负数＝从尾部数)、第四个才是偏移,**没有「取子串」语义** —— 想靠它削掉首尾引号会削错位置。
+> `${StrRep}`(StrFunc.nsh 的"把搜索串替换成空串")才干这个。
+> 且 `${StrRep}` 必须在**全局作用域**声明一次(StrFunc 的"人工函数"机制要求宏在 Function 内首次使用,
+> 放在 Function 里编译直接报 `You forgot ${Using:StrFunc} StrRep`)—— 模板里 `${StrCase}` / `${StrLoc}`
+> 也是这么用的(第 24~26 行)。
+
+**为什么不改 publisher**:publisher 是产品标识,改回去会让所有新装机的注册表键跟着变;
+而卸载路径要读的是**安装目录**,那份信息本来就另有一份与 publisher 无关的副本。
+
+**验证**:`apps/desktop/scripts/__tests__/nsis-installer-regressions.test.mjs` 的「问题 4」一组断言。
+
 ---
 
 ## 13. Linux 打包 — Docker 容器方式(跨平台通用)

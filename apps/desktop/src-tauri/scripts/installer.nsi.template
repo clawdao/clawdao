@@ -371,6 +371,13 @@ Function PageLeaveReinstall
       ExecWait '$R1' $0
     ${Else}
       ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+
+; >>> CLAWDAO-INSTALLDIR-RESOLVE-CALL-UNINSTALL >>>
+      ; ClawDao: publisher 改名后，旧装的安装目录要从 Uninstall 键兜底解析
+      ; （见 ClawDaoResolveInstallDir）。解析成功时会把 ${MANUPRODUCTKEY}
+      ; 的默认值补齐，下面 `_?=$4` 拿到的就是真实目录。
+      Call ClawDaoResolveInstallDir
+; <<< CLAWDAO-INSTALLDIR-RESOLVE-CALL-UNINSTALL <<<
       ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
       ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|} ; append /UPDATE
       ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
@@ -912,7 +919,53 @@ Section Uninstall
   ${EndIf}
 SectionEnd
 
+
+; >>> CLAWDAO-INSTALLDIR-RESOLVE >>>
+; ── ClawDao: 解析"旧装的安装目录" ─────────────────────────────────────
+; 上游把安装目录记在 ${MANUPRODUCTKEY}（= Software\<publisher>\<产品名>）
+; 的**默认值**里。publisher 一旦改名，旧装留下的目录就查不到了：
+;   $4 变成空串 ⇒ 拼给卸载器的 `_?=` 也是空 ⇒ 卸载器拿不到要删的目录
+;   ⇒ 退出码非 0 ⇒ 弹 "$(unableToUninstall)"（Tauri 的中文翻译字面就是
+;   "Error launching installer"）。
+; 本机实证（2026-12-29）：旧装 1.0.40 的目录记在 Software\利姆斯科技\ClawDao
+; （以及更早的 ddn / DDN Team）下，而当前 publisher 是 "ClawDao Labs"。
+;
+; 兜底：${UNINSTKEY} 的 InstallLocation —— 判定"已安装"用的就是那个键，
+; 它与 publisher 无关。NSIS 写入时带了字面引号（"$\"$INSTDIR$\""），要剥掉。
+;
+; 有意为之的副作用：解析成功后把结果补写回 ${MANUPRODUCTKEY} 的默认值 ——
+; 上游后面那行 ReadRegStr 就能读到值，"先卸载"与"沿用旧安装目录"两条路径
+; 同时修好。
+;
+; ⚠ ${StrRep} 必须在**全局作用域**声明一次（StrFunc 的"人工函数"机制要求
+;   宏在 Function 里首次使用；模板里 ${StrCase} / ${StrLoc} 也是这么用的，
+;   见模板第 24~26 行）。所以这一行要放在 Function 定义**之前**。
+${StrRep}
+Function ClawDaoResolveInstallDir
+  ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+  ${If} $4 != ""
+    Return
+  ${EndIf}
+  ReadRegStr $4 SHCTX "${UNINSTKEY}" "InstallLocation"
+  ${If} $4 == ""
+    Return
+  ${EndIf}
+  ; 剥掉 NSIS 写入时的字面引号："$INSTDIR" → $INSTDIR
+  ; ⚠ NSIS 的 StrCpy 第三参是**长度**（负数＝从尾部数）、第四参才是偏移，
+  ;   没有"取子串"语义 —— 想靠 StrCpy 削引号会削错位置。
+  ;   ${StrRep}（StrFunc.nsh）才是干这个的：把搜索串替换成空串。
+  ${StrRep} $4 $4 "$\"" ""
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $4
+FunctionEnd
+; <<< CLAWDAO-INSTALLDIR-RESOLVE <<<
 Function RestorePreviousInstallLocation
+
+; >>> CLAWDAO-INSTALLDIR-RESOLVE-CALL-RESTORE >>>
+  ; ClawDao: 同上 —— 先把旧目录解析出来（并补齐 ${MANUPRODUCTKEY}），
+  ; 下面上游那行 ReadRegStr 才能读到值，"沿用旧安装目录"才不会被悄悄
+  ; 换成默认目录（用户装到自定义目录时，新版会装到别处，旧版还留着）。
+  Call ClawDaoResolveInstallDir
+; <<< CLAWDAO-INSTALLDIR-RESOLVE-CALL-RESTORE <<<
   ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
   StrCmp $4 "" +2 0
     StrCpy $INSTDIR $4

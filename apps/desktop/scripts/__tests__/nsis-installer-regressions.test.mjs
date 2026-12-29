@@ -630,3 +630,108 @@ describe("问题 7：安全提示页的位置不对（用户要求它在第二�
     assert.ok(welcomeAt > 0 && avAt > welcomeAt && dirAt > avAt, "harness 的页面顺序与模板不一致");
   });
 });
+
+/**
+ * 问题 4：升级时选「先卸载」报 "Error launching installer"（2026-12-29）
+ *
+ * 现场（本机实测）：
+ *   - 旧装 1.0.40 的安装目录记在 `HKCU\Software\<publisher>\ClawDao` 的默认值里；
+ *     本机历史上有三个 publisher（ddn / DDN Team / 利姆斯科技），当前 publisher
+ *     是 "ClawDao Labs" ⇒ 当前安装器按自己的 publisher 去查，**查不到**。
+ *   - 查不到 ⇒ 模板拼给卸载器的命令行是 `"…\uninstall.exe" _?=`，`_?=` 后面
+ *     是**空串** ⇒ 卸载器拿不到要删的目录 ⇒ 退出码非 0 ⇒ 弹
+ *     `$(unableToUninstall)`（Tauri 的中文翻译字面就是 "Error launching installer"）。
+ *
+ * 为什么不能靠「把 publisher 改回去」解决：publisher 是产品标识，改回去会
+ * 让所有新装机的注册表键也跟着变；而**卸载路径要读的是安装目录**，那条信息
+ * 本来就另有一份与 publisher 无关的副本 —— Uninstall 键的 InstallLocation。
+ */
+describe("问题 4：publisher 改名后，「先卸载」仍能拿到旧装的安装目录", () => {
+  const template = fs.readFileSync(path.join(SRC_TAURI, "scripts", "installer.nsi.template"), "utf8");
+
+  it("模板里有解析安装目录的函数", () => {
+    assert.match(template, /Function ClawDaoResolveInstallDir/);
+    assert.match(template, /FunctionEnd/);
+  });
+
+  it("兜底读的是 Uninstall 键的 InstallLocation（与 publisher 无关）", () => {
+    // ⭐ 这条是整个修复的核心：兜底源必须**不含 publisher**。
+    // ${UNINSTKEY} = Software\Microsoft\Windows\CurrentVersion\Uninstall\<产品名>
+    const fn = template.slice(
+      template.indexOf("Function ClawDaoResolveInstallDir"),
+      template.indexOf("; <<< CLAWDAO-INSTALLDIR-RESOLVE <<<"),
+    );
+    assert.match(fn, /ReadRegStr \$4 SHCTX "\$\{UNINSTKEY\}" "InstallLocation"/);
+    assert.doesNotMatch(
+      fn,
+      /ReadRegStr \$4 SHCTX "\$\{MANUPRODUCTKEY\}" "InstallLocation"/,
+      "兜底不能从 publisher 拼出来的键里读 —— 那正是失效的那把钥匙",
+    );
+  });
+
+  it("只有 MANUPRODUCTKEY 为空时才走兜底（正常升级不受影响）", () => {
+    const fn = template.slice(
+      template.indexOf("Function ClawDaoResolveInstallDir"),
+      template.indexOf("; <<< CLAWDAO-INSTALLDIR-RESOLVE <<<"),
+    );
+    assert.match(fn, /ReadRegStr \$4 SHCTX "\$\{MANUPRODUCTKEY\}" ""/);
+    assert.match(fn, /\$\{If\} \$4 != ""\s*\r?\n\s*Return/);
+  });
+
+  it("剥掉 NSIS 写入时的字面引号（模板写的是 \"$\"$INSTDIR$\"\"）", () => {
+    const fn = template.slice(
+      template.indexOf("Function ClawDaoResolveInstallDir"),
+      template.indexOf("; <<< CLAWDAO-INSTALLDIR-RESOLVE <<<"),
+    );
+    // ⭐ 用 StrFunc 的 ${StrRep}（把引号替换成空串），**不是** StrCpy。
+    //   NSIS 的 StrCpy 第三参是**长度**（负数＝从尾部数）、第四参才是偏移，
+    //   压根没有"取子串"语义 —— 之前用 StrCpy 削引号削错了位置（实测残留引号）。
+    assert.match(fn, /\$\{StrRep\} \$4 \$4 "\$\\"" ""/);
+    // ${StrRep} 必须在**全局作用域**声明一次（StrFunc 的"人工函数"机制要求宏在
+    // Function 内首次使用；放在 Function 里编译直接报 "You forgot ${Using:StrFunc}"）。
+    // 模板里 ${StrCase} / ${StrLoc} 就是这么用的（见第 24~26 行）。
+    const declareMatch = /^\$\{StrRep\}\r?$/m.exec(template);
+    assert.ok(declareMatch, "模板里找不到 ${StrRep} 的全局声明");
+    const declareAt = declareMatch.index;
+    const fnAt = template.indexOf("Function ClawDaoResolveInstallDir");
+    assert.ok(declareAt < fnAt, "${StrRep} 必须在函数定义之前声明，否则编译不过");
+  });
+
+  it("解析结果写回 MANUPRODUCTKEY（自愈），上游那行 ReadRegStr 就能读到", () => {
+    // 不自愈的话，模板里紧跟其后的 ReadRegStr 会把 $4 覆盖回空串。
+    const fn = template.slice(
+      template.indexOf("Function ClawDaoResolveInstallDir"),
+      template.indexOf("; <<< CLAWDAO-INSTALLDIR-RESOLVE <<<"),
+    );
+    assert.match(fn, /WriteRegStr SHCTX "\$\{MANUPRODUCTKEY\}" "" \$4/);
+  });
+
+  it("两个调用点都在：卸载分支 + 沿用旧安装目录", () => {
+    // 少一个就有一半场景照旧坏：
+    //   - 卸载分支没调用 ⇒ 「先卸载」拿到空目录（用户撞到的那个）；
+    //   - 沿用旧目录没调用 ⇒ 装到自定义目录的用户，新版会装到 %LOCALAPPDATA%。
+    const uninstallAt = template.indexOf("; >>> CLAWDAO-INSTALLDIR-RESOLVE-CALL-UNINSTALL >>>");
+    const restoreAt = template.indexOf("; >>> CLAWDAO-INSTALLDIR-RESOLVE-CALL-RESTORE >>>");
+    assert.ok(uninstallAt > 0, "模板里找不到卸载分支的调用点");
+    assert.ok(restoreAt > 0, "模板里找不到 RestorePreviousInstallLocation 的调用点");
+
+    // 卸载分支的调用点必须紧跟在上游那行 ReadRegStr 之后（否则 $4 会被覆盖）。
+    const readAt = template.indexOf('      ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""');
+    assert.ok(readAt > 0 && readAt < uninstallAt, "卸载分支的调用点位置不对");
+    assert.match(
+      template.slice(uninstallAt, template.indexOf("; <<< CLAWDAO-INSTALLDIR-RESOLVE-CALL-UNINSTALL <<<")),
+      /Call ClawDaoResolveInstallDir/,
+    );
+
+    // RestorePreviousInstallLocation 的调用点必须在上游 ReadRegStr **之前** ——
+    // 它靠自愈写回让上游那行读到值。
+    // ⚠ 找这行 ReadRegStr 必须**从 restoreFnAt 之后开始找**：6 空格缩进的那行
+    // （卸载分支里的）包含 2 空格缩进版本，indexOf 从头找会命中它。
+    const restoreFnAt = template.indexOf("Function RestorePreviousInstallLocation");
+    const restoreReadAt = template.indexOf(
+      '  ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""',
+      restoreFnAt,
+    );
+    assert.ok(restoreFnAt > 0 && restoreAt > restoreFnAt && restoreAt < restoreReadAt);
+  });
+});

@@ -117,7 +117,7 @@
     },
     "updater": {
       "active": true,
-      "endpoints": ["https://s3.limschain.com/clawdao/latest-{{target}}-{{arch}}.json", "https://s3.ddn.net/ddn-hub/clawdao/latest-{{target}}-{{arch}}.json", "https://clawdao.github.io/clawdao-releases/latest-{{target}}-{{arch}}.json"],
+      "endpoints": ["https://s3.limschain.com/clawdao/latest-{{target}}-{{arch}}.json", "https://s3.ddn.net/ddn-hub/clawdao/latest-{{target}}-{{arch}}.json"],
       "dialog": true,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkgMEYzQTkxQzNEMDM5NDZFMQ0KUldUaFJqblF3NUU2RHdEU29lQlR0VCtIbWNsSHFZYXdpWmxEckJlU0hKMFRqbytFelhldlZxbnQNCg=="
     },
