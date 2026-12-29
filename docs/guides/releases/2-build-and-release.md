@@ -1397,6 +1397,53 @@ yarn release --platform win --no-notarization
 
 **vm-bootstrap.ps1 的 NSIS 永久补丁**(同次 commit):原来脚本用的是 `https://github.com/NSIS-Dev/nsis/releases/download/v3.10/nsis-3.10.zip`,但 NSIS-Dev/nsis 是只读镜像,GitHub 上根本没这个 release asset,固定 404。改成 `https://gh-proxy.com/https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.11/nsis-3.11.zip`(ClawDao 已经在用的 mirror,跟 `scripts/lib/README.md` 的 NSIS 缓存一致),armasm64 路径感知 fallback,顶层目录扁平化(`nsis-3.11/` → `C:\Program Files (x86)\NSIS\`)。
 
+### 12.12.1 `aws-lc-sys` 复发:`msedge-tts 0.4` 把 `aws_lc_rs` 又打开了(2026-12-29)
+
+**症状**:`yarn build:win:arm64` 在 `aws-lc-sys v0.48.0` 的 `.S` 编译处炸掉:
+
+```
+warning: aws-lc-sys@0.48.0: ToolExecError: command did not execute successfully (status code exit code: 1):
+  "clang-cl" "-nologo" "-MD" ... "--target=aarch64-pc-windows-msvc" ... "-c" "--" ".../s2n-bignum-to-be-imported/arm/aes/aes-xts-enc.S"
+error: failed to run custom build command for `aws-lc-sys v0.48.0`
+```
+
+**根因**:§12.12 第 1 层的修法只锁住了**本 crate 的直依赖**。cargo 的 feature 是**叠加**的 ——
+任何**传递依赖**用默认 features 声明 rustls,`aws_lc_rs` 就会被重新打开,本地关不掉。
+2026-10-14 发布的 `msedge-tts 0.4.1` 正是这种依赖:它声明 `rustls = "0.23.40"` 时
+没关 default features ⇒ `aws-lc-rs` 回到 dep 图 ⇒ `aws-lc-sys` 重新被编。
+（上游最新版就是 0.4.1,没有可直接升级的版本。）
+
+> ⚠ 本机还有一个叠加因素:PATH 上唯一的 clang 是 **llvm-mingw**
+> (`llvm-mingw-20250709-ucrt-aarch64`,MinGW/UCRT 版),它把 MSVC 风格参数当 GNU 参数拒收
+> —— `clang-20: error: unknown argument: '-nologo'` / `'-Z7'` ⇒ aws-lc-sys 的 C 探测
+> (`stdalign_check.c` / `neon_sha3_check.c`)和 `.S` 编译全灭。也就是说,
+> 即使把 VS 的 `armasm64` 装上,只要 PATH 上 `clang-cl` 仍被 llvm-mingw 抢先,
+> aws-lc-sys 照样编不动 ⇒ 这条路不值得修,继续绕开它。
+
+**修法(沿用 §12.12 第 1 层的口径,把洞补上)**:vendor `msedge-tts 0.4.1` + 最小补丁 ——
+`vendor/msedge-tts-0.4.1/Cargo.toml` 的 `[dependencies.rustls]` 关 `default-features`、
+改 `features = ["ring","std","logging","tls12"]`;`vendor/msedge-tts-0.4.1/src/voice/blocking.rs`
+的 provider 由 `aws_lc_rs` 换成 `ring`(两处);`[patch.crates-io] msedge-tts = { path = "vendor/msedge-tts-0.4.1" }`。
+
+**为什么换 ring 是安全的**:上游注释担心的是「ureq 默认的 ring provider 与 reqwest 的
+aws_lc_rs 抢进程默认」。ClawDao 的 reqwest 走 `rustls-no-provider`(自身不带 provider),
+进程默认 provider 是 `src/lib.rs` 启动时
+`rustls::crypto::ring::default_provider().install_default()` 装的 ring
+⇒ 进程内只有 ring 一个 provider,与 ureq 显式传入的一致,不存在冲突。
+
+**验证**:
+
+```powershell
+cargo tree --manifest-path apps/desktop/src-tauri/Cargo.toml -i aws-lc-rs --target aarch64-pc-windows-msvc
+# error: package ID specification `aws-lc-rs` did not match any packages
+cargo tree --manifest-path apps/desktop/src-tauri/Cargo.toml -i aws-lc-sys --target aarch64-pc-windows-msvc
+# error: package ID specification `aws-lc-sys` did not match any packages
+```
+
+**教训**:`features = ["ring"]` 这类「provider 锁定」必须作用在**整个依赖图**上,
+只锁直依赖等于没锁。以后新增任何带 TLS 的依赖,合入前先跑一次上面那两条
+`cargo tree -i aws-lc-rs` 当门禁。
+
 ### 12.13 `notarytool` 报 `HTTP status code: 403 A required agreement is missing or has expired`(macOS 公证,2026-11-13)
 
 **症状**:`yarn build:mac:arm64 --notarization`(以及 `yarn build --notarization` 的 mac 腿)失败,最外层只给你一句:
