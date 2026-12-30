@@ -90,3 +90,7 @@
 - 修法（仅改守卫，不改产品代码/行为）：`tabTourAnchors.test.ts` 改用 TypeScript AST 扫描真实 JSX 属性（注释不计），并新增「调用点字面量传参 + 共享组件内透传到 data-guide-id」双条件解析；模板锚点判定保留。
 - ABAB 变异（均独立转红后还原全绿）：去掉 `SessionListHeader` 透传 → `sessions.newSession` 两例红；去掉调用点 `newSessionGuideId` 传参 → 红；去掉 `SessionColumnShell` 透传（注释仍在）→ `sessions.list` 红（证明注释不再充当锚点）。
 - 回归：`npx vitest run src/onboarding src/features/feedback src/apps/project --globals` 29 文件 424 例全绿；`npx tsc --noEmit` 0 错；文件长度无新增硬超阈值。
+
+### 2026-12-30 口径修正（→ plan 203）
+
+- 发现 › 应用的数据源由 `/api/v1/public/apps`（只投影 `app_instance`，本地为空且不含员工/技能/MCP）改为公开市场 `GET /api/v1/marketplace/asset`（`status='active'`），卡片泛化为应用/技能/MCP/员工/提示词/组织模板；空态文案改为主动提交发布，不再写「自动上线」。详见 [203](203-discover-published-assets.md)。

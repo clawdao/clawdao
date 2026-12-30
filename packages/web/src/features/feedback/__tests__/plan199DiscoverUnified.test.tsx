@@ -180,7 +180,7 @@ beforeEach(() => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('G-199-1 —— 发现页三段与默认段（plan 202 对齐 demo 版式）', () => {
-  it('⭐⭐ 分段顺序 创意 → 反馈 → 应用；默认创意；应用段为已上架应用卡片（不再内嵌市场 iframe）', async () => {
+  it('⭐⭐ 分段顺序 创意 → 反馈 → 应用；默认创意；应用段为已发布内容卡片（不再内嵌市场 iframe）', async () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     const segments = screen.getByTestId('discover-segments');
     const keys = Array.from(segments.querySelectorAll('button')).map(b => b.getAttribute('data-segment'));
@@ -195,11 +195,11 @@ describe('G-199-1 —— 发现页三段与默认段（plan 202 对齐 demo 版�
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
     expect(screen.getByTestId('discover-apps')).toBeTruthy();
 
-    // 源码守卫：发现页不再内嵌市场 iframe；应用卡片走公开应用接口（内嵌市场入口仍在预设库）
+    // 源码守卫：发现页不再内嵌市场 iframe；应用卡片走公开市场资产接口（含员工/技能/MCP/应用；内嵌市场入口仍在预设库）
     const src = sourceOf(join(WEB_SRC, 'apps', 'project', 'components', 'DiscoverTab.tsx'));
     expect(src).not.toContain('DdnHubMarketplaceView');
     expect(src).not.toContain('path="/marketplace"');
-    expect(src).toContain('fetchPublicApps');
+    expect(src).toContain('fetchPublicMarketplaceAssets');
   });
 });
 

@@ -6,8 +6,8 @@
  * | G-202-1 | 页签顺序 = 创意 / 反馈 / 应用，带计数；默认段为创意 |
  * | G-202-2 | 创意为左右双栏：首条默认在右详情，点另一行切换 |
  * | G-202-3 | 反馈双栏、默认无左栏；执行细节抽屉可打开且租约/回报能力仍在；卡片保留认领/托管/处理 |
- * | G-202-4 | 发现 › 应用渲染 `/api/v1/public/apps` 卡片（名称/目录/已上线/URL/打开）；空态可读 |
- * | G-202-5 | 源码守卫：DiscoverTab 不再渲染内嵌市场 iframe；市场入口仍在预设库；应用取数走 accountFetch |
+ * | G-202-4 | 发现 › 应用渲染公开市场 `/api/v1/marketplace/asset` 卡片（类型/名称/描述/已上架/查看）；空态可读（plan 203） |
+ * | G-202-5 | 源码守卫：DiscoverTab 不再渲染内嵌市场 iframe；市场入口仍在预设库；公开市场取数走 accountFetch（plan 203） |
  *
  * @module features/feedback/__tests__/plan202DiscoverLayout
  */
@@ -103,29 +103,59 @@ const ISSUES = [
   },
 ];
 
-const APPS = [
+const ASSETS = [
   {
+    uuid: 'asset-app-1',
     slug: 'demo-app',
     name: '演示应用',
-    desc: '一条演示用的已上线应用',
-    ideaId: 5,
-    projectUuid: 'p-1',
-    url: 'https://demo.example.com/run',
-    online: true,
+    description: '一条演示用的已发布应用',
+    type: 'app',
+    status: 'active',
+    author: 'ClawDao Lab',
+    version: '1.0.0',
   },
   {
-    slug: 'offline-app',
-    name: '下线应用',
-    desc: '还没上线',
-    ideaId: 6,
-    projectUuid: 'p-2',
-    url: '',
-    online: false,
+    uuid: 'asset-skill-1',
+    slug: 'demo-skill',
+    name: '演示技能',
+    description: '一条已发布的技能',
+    type: 'skill',
+    status: 'active',
+    author: 'ClawDao Lab',
+    version: '1.2.0',
+  },
+  {
+    uuid: 'asset-mcp-1',
+    slug: 'demo-mcp',
+    name: '演示 MCP',
+    description: '一个已发布的 MCP',
+    type: 'mcp',
+    status: 'active',
+    author: 'DDN Core',
+    version: '0.9.0',
+  },
+  {
+    uuid: 'asset-employee-1',
+    slug: 'demo-employee',
+    name: '演示员工',
+    description: '一位已发布的员工',
+    type: 'employee',
+    status: 'active',
+    author: 'ClawDao Lab',
+    version: '1.0.0',
+  },
+  {
+    uuid: 'asset-pending-1',
+    slug: 'pending-app',
+    name: '待审应用',
+    description: '还没通过审核',
+    type: 'app',
+    status: 'pending',
   },
 ];
 
-function mockAll(options: { apps?: unknown[]; withLease?: boolean } = {}) {
-  const apps = options.apps ?? APPS;
+function mockAll(options: { assets?: unknown[]; withLease?: boolean; assetError?: string } = {}) {
+  const assets = options.assets ?? ASSETS;
   invoke.mockImplementation(async (command: string, args?: unknown) => {
     const url = String((args as any)?.req?.url || '');
     switch (command) {
@@ -159,10 +189,13 @@ function mockAll(options: { apps?: unknown[]; withLease?: boolean } = {}) {
       case 'employee_list':
         return [];
       case 'proxy_http_request': {
-        if (url.includes('/api/v1/public/apps')) {
+        if (url.includes('/api/v1/marketplace/asset')) {
+          if (options.assetError) {
+            return { status: 200, body: JSON.stringify({ status: 500, msg: options.assetError }) };
+          }
           return {
             status: 200,
-            body: JSON.stringify({ status: 0, data: { items: apps, total: apps.length } }),
+            body: JSON.stringify({ status: 0, data: { items: assets, total: assets.length, totalPages: 1 } }),
           };
         }
         if (url.includes('/api/v1/cms/')) {
@@ -200,8 +233,8 @@ describe('G-202-1 —— 胶囊页签 创意 / 反馈 / 应用（带计数），
 
     // 创意计数 = 2
     await waitFor(() => expect(screen.getByTestId('discover-segment-count-ideas').textContent).toBe('2'));
-    // 应用计数 = 已上线数（online-only，对齐 demo）
-    await waitFor(() => expect(screen.getByTestId('discover-segment-count-apps').textContent).toBe('1'));
+    // 应用计数 = 公开市场已发布（active）内容数（含员工/技能/MCP/应用）
+    await waitFor(() => expect(screen.getByTestId('discover-segment-count-apps').textContent).toBe('4'));
     // 反馈计数在切到反馈段加载后 = 2
     fireEvent.click(screen.getByTestId('discover-segment-feedback'));
     await waitFor(() => expect(screen.getByTestId('discover-segment-count-feedback').textContent).toBe('2'));
@@ -301,44 +334,52 @@ describe('G-202-3 —— 反馈双栏：无左栏；执行细节抽屉能力仍�
 // G-202-4 · 应用卡片段
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('G-202-4 —— 发现 › 应用：已上架应用卡片 + 空态', () => {
-  it('⭐⭐ 卡片含名称/目录/已上线/在线地址/打开链接；未上线不展示', async () => {
+describe('G-202-4 —— 发现 › 应用：公开市场已发布内容卡片 + 空态', () => {
+  it('⭐⭐ 展示应用/技能/MCP/员工卡片：类型徽章/描述/标识/作者/已上架/查看链接；非 active 不展示', async () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
     await waitFor(() => expect(screen.getByTestId('discover-app-card-demo-app')).toBeTruthy());
-    const card = screen.getByTestId('discover-app-card-demo-app');
-    expect(card.textContent).toContain('演示应用');
-    expect(card.textContent).toContain('apps/demo-app');
-    expect(screen.getByTestId('discover-app-online-demo-app').textContent).toContain('已上线');
-    expect(card.textContent).toContain('demo.example.com');
+    const appCard = screen.getByTestId('discover-app-card-demo-app');
+    expect(appCard.textContent).toContain('演示应用');
+    expect(appCard.textContent).toContain('一条演示用的已发布应用');
+    expect(appCard.textContent).toContain('demo-app');
+    expect(appCard.textContent).toContain('ClawDao Lab');
+    expect(screen.getByTestId('discover-app-type-demo-app').textContent).toBe('应用');
+    expect(screen.getByTestId('discover-app-status-demo-app').textContent).toBe('已上架');
     const link = screen.getByTestId('discover-app-open-demo-app') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('https://demo.example.com/run');
+    expect(link.getAttribute('href')).toContain('/marketplace/detail/asset-app-1');
     expect(link.getAttribute('target')).toBe('_blank');
-    expect(screen.queryByTestId('discover-app-card-offline-app')).toBeNull();
+
+    // 员工 / 技能 / MCP 同样出现在「应用」页签（不只是应用实例）
+    expect(screen.getByTestId('discover-app-type-demo-skill').textContent).toBe('技能');
+    expect(screen.getByTestId('discover-app-type-demo-mcp').textContent).toBe('MCP');
+    expect(screen.getByTestId('discover-app-type-demo-employee').textContent).toBe('员工');
+    expect(screen.queryByTestId('discover-app-card-pending-app')).toBeNull();
   });
 
-  it('⭐ 在线但缺地址的应用不显示「未上线」；缺 online 字段不算已上线', async () => {
+  it('⭐ 缺名称/标识的行被丢弃；无 active 内容时显示空态（引导主动发布，不写自动上线）', async () => {
     mockAll({
-      apps: [
-        { slug: 'no-url', name: '无地址应用', desc: '', projectUuid: 'p-3', online: true, url: '' },
-        { slug: 'missing-online', name: '缺上线标记', desc: '', projectUuid: 'p-4', url: 'https://x.example.com' },
+      assets: [
+        { uuid: 'bad-1', type: 'app', status: 'active' },
+        { uuid: 'pending-1', slug: 'pending-only', name: '待审', type: 'app', status: 'pending' },
       ],
     });
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
-    await waitFor(() => expect(screen.getByTestId('discover-app-card-no-url')).toBeTruthy());
-    const card = screen.getByTestId('discover-app-card-no-url');
-    expect(card.textContent).toContain('暂无在线地址');
-    expect(card.textContent).not.toContain('未上线');
-    expect(screen.queryByTestId('discover-app-card-missing-online')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('discover-apps-empty')).toBeTruthy());
+    const empty = screen.getByTestId('discover-apps-empty');
+    expect(empty.textContent).toContain('还没有已发布的内容');
+    expect(empty.textContent).toContain('员工、技能、MCP 或应用');
+    expect(empty.textContent).not.toContain('自动上线');
   });
 
-  it('⭐ 没有已上线应用时显示可读空态', async () => {
-    mockAll({ apps: [APPS[1]] });
+  it('⭐ 接口业务错误显示人话失败态（不静默当空列表）', async () => {
+    mockAll({ assetError: '市场服务正在维护' });
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
-    await waitFor(() => expect(screen.getByTestId('discover-apps-empty')).toBeTruthy());
-    expect(screen.getByTestId('discover-apps-empty').textContent).toContain('还没有已上架的应用');
+    await waitFor(() => expect(screen.getByTestId('discover-apps-error')).toBeTruthy());
+    expect(screen.getByTestId('discover-apps-error').textContent).toContain('市场服务正在维护');
+    expect(screen.queryByTestId('discover-apps-empty')).toBeNull();
   });
 });
 
@@ -347,11 +388,12 @@ describe('G-202-4 —— 发现 › 应用：已上架应用卡片 + 空态', ()
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('G-202-5 —— 发现页不再内嵌市场 iframe；市场入口仍在预设库；应用取数走 accountFetch', () => {
-  it('⭐⭐ DiscoverTab 不渲染市场 iframe，应用走 fetchPublicApps', () => {
+  it('⭐⭐ DiscoverTab 不渲染市场 iframe，已发布内容走 fetchPublicMarketplaceAssets', () => {
     const src = sourceOf(join(WEB_SRC, 'apps', 'project', 'components', 'DiscoverTab.tsx'));
     expect(src).not.toContain('DdnHubMarketplaceView');
     expect(src).not.toContain('path="/marketplace"');
-    expect(src).toContain('fetchPublicApps');
+    expect(src).toContain('fetchPublicMarketplaceAssets');
+    expect(src).not.toContain('fetchPublicApps');
     expect(src).toContain('DiscoverAppsSegment');
   });
 
@@ -362,10 +404,11 @@ describe('G-202-5 —— 发现页不再内嵌市场 iframe；市场入口仍在
     expect(launcher).toContain('openDdnHubMarketplaceWindow');
   });
 
-  it('⭐⭐ 公开应用取数唯一出口 accountFetch（/api/v1/public/apps）', () => {
-    const api = sourceOf(join(WEB_SRC, 'apps', 'project', 'services', 'publicAppsApi.ts'));
+  it('⭐⭐ 公开市场取数唯一出口 accountFetch（/api/v1/marketplace/asset）', () => {
+    const api = sourceOf(join(WEB_SRC, 'apps', 'project', 'services', 'publicMarketplaceApi.ts'));
     expect(api).toContain("from '../../../services/http/accountFetch'");
-    expect(api).toContain('/api/v1/public/apps');
-    expect(api).toContain('normalizePublicApp');
+    expect(api).toContain('/api/v1/marketplace/asset');
+    expect(api).toContain('normalizePublicMarketAsset');
+    expect(api).not.toContain('/api/v1/public/apps');
   });
 });
