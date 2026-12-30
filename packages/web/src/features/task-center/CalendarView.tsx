@@ -27,7 +27,7 @@ import {
   resolveTaskDate,
   type DateSemantic,
 } from './calendarModel';
-import { CANONICAL_STATUS_LABEL, type UnifiedTask } from './unifiedTask';
+import { CANONICAL_STATUS_LABEL, type UnifiedSource, type UnifiedTask } from './unifiedTask';
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -39,15 +39,36 @@ const SEMANTIC_DOT: Record<DateSemantic, string> = {
   'not-before': 'bg-claude-purple',
 };
 
+/** ⭐ plan 201 —— 类别 → 圆点颜色（与类别卡片同一套色系）。 */
+const SOURCE_DOT: Record<UnifiedSource, string> = {
+  queue: 'bg-claude-blue',
+  scheduled: 'bg-claude-warning',
+  managed: 'bg-claude-purple',
+};
+
+/** 类别顺序（与类别轴一致：队列作业 → 定时任务 → 托管承接单）。 */
+const SOURCE_ORDER: UnifiedSource[] = ['queue', 'scheduled', 'managed'];
+
+const SOURCE_LABEL: Record<UnifiedSource, string> = {
+  queue: '队列作业',
+  scheduled: '定时任务',
+  managed: '托管承接单',
+};
+
 export interface CalendarViewProps {
   tasks: UnifiedTask[];
   /** 点一条任务 ⇒ 交给列表/编辑入口处理（托管承接单没有本地定义，回调方自行决定）。 */
   onOpenTask: (task: UnifiedTask) => void;
   /** 注入「今天」（测试可控；缺省用真实时间）。 */
   today?: Date;
+  /**
+   * ⭐ plan 201 —— 按**类别**着色（不改变日期落点语义）：格子按当天出现的类别画色点，
+   * 图例多一行「类别颜色」，选中日列表行带类别徽章。缺省 `false` ⇒ 保持按日期语义着色。
+   */
+  colorBySource?: boolean;
 }
 
-export function CalendarView({ tasks, onOpenTask, today }: CalendarViewProps) {
+export function CalendarView({ tasks, onOpenTask, today, colorBySource }: CalendarViewProps) {
   const todayDate = today ?? new Date();
   const [viewYear, setViewYear] = useState(todayDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(todayDate.getMonth());
@@ -124,6 +145,20 @@ export function CalendarView({ tasks, onOpenTask, today }: CalendarViewProps) {
             </span>
           ))}
         </div>
+        {colorBySource ? (
+          <div
+            className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"
+            data-testid="calendar-category-legend"
+          >
+            <span className="text-claude-textTertiary">类别颜色：</span>
+            {SOURCE_ORDER.map(source => (
+              <span key={source} className="inline-flex items-center gap-1">
+                <span className={`w-1.5 h-1.5 rounded-full ${SOURCE_DOT[source]}`} />
+                {SOURCE_LABEL[source]}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-7 mb-1">
@@ -160,11 +195,23 @@ export function CalendarView({ tasks, onOpenTask, today }: CalendarViewProps) {
               <span>{day}</span>
               {dayTasks.length > 0 && inMonth ? (
                 <span className="mt-0.5 flex items-center gap-0.5">
-                  <span
-                    className={`w-1 h-1 rounded-full ${
-                      selected ? 'bg-white' : SEMANTIC_DOT[firstSemantic || 'started']
-                    }`}
-                  />
+                  {colorBySource ? (
+                    SOURCE_ORDER.filter(source => dayTasks.some(task => task.source === source)).map(
+                      source => (
+                        <span
+                          key={source}
+                          data-testid={`calendar-dot-${dateKey}-${source}`}
+                          className={`w-1 h-1 rounded-full ${selected ? 'bg-white' : SOURCE_DOT[source]}`}
+                        />
+                      ),
+                    )
+                  ) : (
+                    <span
+                      className={`w-1 h-1 rounded-full ${
+                        selected ? 'bg-white' : SEMANTIC_DOT[firstSemantic || 'started']
+                      }`}
+                    />
+                  )}
                   {dayTasks.length > 1 ? (
                     <span className={`text-[9px] leading-none ${selected ? 'text-white' : 'text-claude-textTertiary'}`}>
                       {dayTasks.length}
@@ -206,6 +253,18 @@ export function CalendarView({ tasks, onOpenTask, today }: CalendarViewProps) {
                               : 'bg-claude-accent'
                         }`}
                       />
+                      <span
+                        data-source={task.source}
+                        className={`shrink-0 rounded px-1 py-0.5 text-[9px] ${
+                          task.source === 'managed'
+                            ? 'bg-claude-purple/10 text-claude-purple'
+                            : task.source === 'queue'
+                              ? 'bg-claude-blue/10 text-claude-blue'
+                              : 'bg-claude-warning/10 text-claude-warning'
+                        }`}
+                      >
+                        {SOURCE_LABEL[task.source]}
+                      </span>
                       <span className="font-medium text-claude-text truncate">{task.name}</span>
                       <span className="ml-auto shrink-0 text-[10px] text-claude-textTertiary">
                         {CANONICAL_STATUS_LABEL[task.status]}

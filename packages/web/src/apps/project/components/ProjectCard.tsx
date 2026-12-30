@@ -44,6 +44,7 @@ import { openPath } from '@tauri-apps/plugin-opener';
 // switching the active view.
 import { openProductTarget } from '../../../services/appDock/dockOpener';
 import { useAppDispatch } from '../../../store/hooks';
+import type { ProjectOnlineInfo } from '../services/projectWorkspaceApi';
 
 export interface ProjectCardProps {
   project: Project;
@@ -55,6 +56,12 @@ export interface ProjectCardProps {
   onUnarchive?: (project: Project) => void;
   onDelete?: (project: Project) => void;
   onTogglePin?: (project: Project) => void;
+  /** plan 200 W1：从卡片「详情」进入完整的项目工作区页；未提供时回退 `onOpen`。 */
+  onOpenWorkspace?: (project: Project) => void;
+  /** plan 200 W5：远端项目的在线状态（未绑定平台的项目不传 ⇒ 不显示在线徽章）。 */
+  onlineInfo?: ProjectOnlineInfo;
+  /** plan 200 W5：卡片「同步状态」按钮。 */
+  onSyncStatus?: (project: Project) => void;
 }
 
 /**
@@ -92,6 +99,9 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
   onUnarchive,
   onDelete,
   onTogglePin,
+  onOpenWorkspace,
+  onlineInfo,
+  onSyncStatus,
 
 }) => {
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -405,6 +415,41 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
             </span>
             {displayVersion && <span className="font-mono">v{displayVersion}</span>}
           </div>
+          {onlineInfo && (
+            <div className="flex items-center justify-between gap-2" data-testid="project-online-row">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  data-testid="project-online-badge"
+                  data-online={onlineInfo.online ? 'true' : 'false'}
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${
+                    onlineInfo.online
+                      ? 'bg-green-50 text-green-600 dark:bg-green-900/20 dark:text-green-400'
+                      : 'bg-claude-surfaceInset text-claude-textSecondary'
+                  }`}
+                >
+                  {onlineInfo.online ? '已上线' : '未上线'}
+                </span>
+                {onlineInfo.url && (
+                  <span data-testid="project-online-url" className="truncate font-mono text-[10px]">
+                    {onlineInfo.url}
+                  </span>
+                )}
+              </div>
+              {onSyncStatus && (
+                <button
+                  type="button"
+                  data-testid="project-sync-status"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSyncStatus(project);
+                  }}
+                  className="text-[10px] text-claude-accent hover:underline shrink-0"
+                >
+                  同步状态
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <span className="flex items-center gap-1">
@@ -536,8 +581,10 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
           <button
             onClick={(e) => {
               e.stopPropagation();
-              onOpen(project);
+              (onOpenWorkspace ?? onOpen)(project);
             }}
+            data-testid="project-open-workspace"
+            title="项目详情"
             className="bg-claude-accent text-white rounded-lg px-4 py-1.5 text-xs font-medium hover:opacity-90 transition-opacity"
           >
             详情

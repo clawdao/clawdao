@@ -14,6 +14,7 @@ import {
   FolderOpenIcon,
 } from '@heroicons/react/24/solid';
 import type { Project, ProjectSummary } from '../types';
+import type { ProjectOnlineInfo } from '../services/projectWorkspaceApi';
 import { ProjectCard } from './ProjectCard';
 import { backfillAllProjectMeta } from '../services/backfill';
 
@@ -26,6 +27,9 @@ export interface ProjectListProps {
   onUnarchive?: (project: Project) => void;
   onDelete?: (project: Project) => void;
   onTogglePin?: (project: Project) => void;
+  onOpenWorkspace?: (project: Project) => void;
+  onlineByProject?: Record<string, ProjectOnlineInfo>;
+  onSyncStatus?: (project: Project) => void;
   showArchived?: boolean;
 }
 
@@ -38,6 +42,9 @@ export const ProjectList: React.FC<ProjectListProps> = ({
   onUnarchive,
   onDelete,
   onTogglePin,
+  onOpenWorkspace,
+  onlineByProject,
+  onSyncStatus,
   showArchived,
 }) => {
   const [search, setSearch] = useState('');
@@ -112,6 +119,9 @@ export const ProjectList: React.FC<ProjectListProps> = ({
             onUnarchive={onUnarchive}
             onDelete={onDelete}
             onTogglePin={onTogglePin}
+            onOpenWorkspace={onOpenWorkspace}
+            onlineInfo={onlineByProject?.[project.id]}
+            onSyncStatus={onSyncStatus}
           />
         ))}
       </div>

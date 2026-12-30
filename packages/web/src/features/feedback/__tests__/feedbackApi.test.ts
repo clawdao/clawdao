@@ -18,6 +18,7 @@ vi.mock('@/services/tauri', () => ({
 }));
 vi.mock('@/services/accountBridge', () => ({
   getDdnHubAuthHeaders: async () => ({ Authorization: 'Bearer user-jwt' }),
+  accountBridgeService: { handleAuthFailure: vi.fn() },
 }));
 
 import {
@@ -37,8 +38,20 @@ import {
 } from '../agentApi';
 import { formatDateTime, formatDuration, formatRelativeTime, remainingSeconds } from '../format';
 import { bindIssue, clearBoundIssue, getBoundIssue, parseIssueRefs } from '../sessionBinding';
-import { claimIdea, deriveIdeaStatus, fetchIdeas, flattenCategoryNames, ideaVoteCount } from '../ideasApi';
+import {
+  ClaimApprovalRequiredError,
+  claimIdea,
+  deriveIdeaStatus,
+  fetchIdeas,
+  fetchIdeaSpec,
+  fetchMyClaimRequests,
+  flattenCategoryNames,
+  ideaVoteCount,
+  isClaimApprovalRequired,
+  submitClaimRequest,
+} from '../ideasApi';
 import { createIdeaProject, ideaFolderName } from '../ideaProject';
+import { refreshIdeaSpecIfNeeded } from '../ideaExecution';
 
 describe('agentApi —— sidecar 命令面', () => {
   beforeEach(() => {
@@ -271,8 +284,87 @@ describe('⭐ plan 113 —— 创意认领（复用既有端点，产物是项�
     await expect(claimIdea('42', '计划')).rejects.toThrow(/票数未达标/);
   });
 
+  it('★ 票数未达标 ⇒ 抛 ClaimApprovalRequiredError，界面可给出申请入口', async () => {
+    invoke.mockResolvedValue({
+      status: 422,
+      body: JSON.stringify({ status: 1, msg: '票数未达标（1/50），无法直接认领。可提交申请，由平台审批认领' }),
+    });
+
+    let caught: unknown;
+    try {
+      await claimIdea('42', '计划');
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(ClaimApprovalRequiredError);
+    expect(isClaimApprovalRequired(caught)).toBe(true);
+    expect((caught as Error).message).toContain('可提交申请');
+  });
+
+  it('★ 其它失败（已被认领）不误判成「要走审批」', async () => {
+    invoke.mockResolvedValue({
+      status: 422,
+      body: JSON.stringify({ status: 1, msg: '该需求已被他人认领' }),
+    });
+
+    let caught: unknown;
+    try {
+      await claimIdea('42', '计划');
+    } catch (err) {
+      caught = err;
+    }
+    expect(isClaimApprovalRequired(caught)).toBe(false);
+    expect(caught).not.toBeInstanceOf(ClaimApprovalRequiredError);
+  });
+
+  it('★ 提交认领申请打 /claim-request（源帖 id + 计划 + 登录态）', async () => {
+    invoke.mockResolvedValue({
+      status: 201,
+      body: JSON.stringify({
+        status: 0,
+        data: { id: 9, postId: 42, status: 'pending', claimMode: 'approval' },
+      }),
+    });
+
+    const result = await submitClaimRequest('42', '先做最小可用版本');
+
+    const [command, payload] = invoke.mock.calls[0];
+    expect(command).toBe('proxy_http_request');
+    expect(payload.req.url).toContain('/api/v1/cms/posts/42/claim-request');
+    expect(payload.req.method).toBe('POST');
+    expect(payload.req.bodyJson).toEqual({ plan: '先做最小可用版本' });
+    expect(payload.req.headers.Authorization).toBe('Bearer user-jwt');
+    expect(result.status).toBe('pending');
+  });
+
+  it('★ 我的认领申请走 GET /mine，并只保留真实申请行', async () => {
+    invoke.mockResolvedValue({
+      status: 200,
+      body: JSON.stringify({
+        status: 0,
+        data: {
+          items: [
+            { id: 9, postId: 42, status: 'pending', claimMode: 'approval' },
+            { publishedPostId: 5, sourcePostId: 42, title: '不是申请行' },
+          ],
+          total: 2,
+        },
+      }),
+    });
+
+    const items = await fetchMyClaimRequests();
+
+    const [command, payload] = invoke.mock.calls[0];
+    expect(command).toBe('proxy_http_request');
+    expect(payload.req.method).toBe('GET');
+    expect(payload.req.url).toContain('/api/v1/cms/post-implementation-applications/mine');
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe(9);
+  });
+
   it('没写实现计划 ⇒ 客户端直接拦（服务端也必填）', async () => {
     await expect(claimIdea('42', '   ')).rejects.toThrow(/实现计划/);
+    await expect(submitClaimRequest('42', '   ')).rejects.toThrow(/实现计划/);
     expect(invoke).not.toHaveBeenCalled();
   });
 });
@@ -304,6 +396,7 @@ describe('⭐ plan 113 —— 认领后建本地项目（文件夹 + 绑定远�
       plan: '先做一个最小可用版本',
       ideaId: '77',
       remoteProjectUuid: 'proj-9',
+      specMarkdown: '## 创意正文\n完整方案',
       author: 'devuser',
       votes: 15,
     });
@@ -327,5 +420,111 @@ describe('⭐ plan 113 —— 认领后建本地项目（文件夹 + 绑定远�
     );
     expect(readme).toBeTruthy();
     expect(String((readme?.[1] as { content?: string })?.content || '')).toContain('先做一个最小可用版本');
+  });
+
+  it('★ 把创意方案写进 docs/创意方案.md（含正文 / 实现计划 / 远端项目）', async () => {
+    await createIdeaProject({
+      title: '公众号自动生产线',
+      plan: '先做选题与排版',
+      ideaId: '77',
+      remoteProjectUuid: 'proj-9',
+      applicationId: 12,
+      specMarkdown: '## 远程正文\n把公众号从作者与工具拆开。',
+      summary: '一句话交付一篇文章',
+    });
+
+    const spec = invoke.mock.calls.find(
+      call => call[0] === 'write_text_file' && (call[1] as { path?: string })?.path === 'docs/创意方案.md',
+    );
+    expect(spec).toBeTruthy();
+    const content = String((spec?.[1] as { content?: string })?.content || '');
+    expect(content).toContain('把公众号从作者与工具拆开');
+    expect(content).toContain('先做选题与排版');
+    expect(content).toContain('proj-9');
+    expect(content).toContain('12');
+  });
+});
+
+describe('⭐ 创意正文下载（供执行员工读取完整方案）', () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  it('★ 按 publishedPostId 取详情，原样取回 data.renderInput.content 正文', async () => {
+    invoke.mockImplementation(async (command: string, args?: any) => {
+      expect(command).toBe('proxy_http_request');
+      expect(String(args?.req?.url || '')).toContain('/api/v1/cms/public/posts/159');
+      return {
+        status: 200,
+        body: JSON.stringify({
+          status: 0,
+          data: {
+            publishedPostId: 159,
+            renderInput: {
+              title: '创意001：一个人，一篇文章，一杯深夜咖啡',
+              content: '# 需求：内容创作者一站式 AI 助手\n\n## 一、背景与问题\n完整正文',
+            },
+          },
+        }),
+      };
+    });
+    expect(await fetchIdeaSpec({ postId: '159' })).toBe(
+      '# 需求：内容创作者一站式 AI 助手\n\n## 一、背景与问题\n完整正文',
+    );
+  });
+
+  it('按 publishedPostId 取不到正文 ⇒ 用 /ideas/:categorySlug/:slug 的 slug 兜底', async () => {
+    invoke.mockImplementation(async (_command: string, args?: any) => {
+      const url = String(args?.req?.url || '');
+      if (url.includes('/public/posts/by-slug')) {
+        expect(url).toContain('slug=001-ai');
+        expect(url).toContain('categorySlug=office');
+        return {
+          status: 200,
+          body: JSON.stringify({ status: 0, data: { renderInput: { content: '## 兜底正文' } } }),
+        };
+      }
+      return { status: 404, body: JSON.stringify({ status: 1, msg: 'not found' }) };
+    });
+    expect(await fetchIdeaSpec({ postId: '159', slug: '001-ai', categorySlug: 'office' })).toBe('## 兜底正文');
+  });
+
+  it('详情接口与 slug 兜底都不可用 ⇒ 返回 null', async () => {
+    invoke.mockResolvedValue({ status: 404, body: JSON.stringify({ status: 1, msg: 'not found' }) });
+    expect(await fetchIdeaSpec({ postId: '42', slug: 'missing' })).toBeNull();
+  });
+
+  it('没有正文时 createIdeaProject 直接拒绝，绝不写「详情接口未提供正文」的假方案', async () => {
+    await expect(createIdeaProject({
+      title: '公众号自动生产线',
+      plan: '先做选题与排版',
+      ideaId: '77',
+      remoteProjectUuid: 'proj-9',
+    })).rejects.toThrow('未能获取创意正文');
+    expect(invoke.mock.calls.filter(call => call[0] === 'ensure_directory')).toHaveLength(0);
+  });
+
+  it('★ 自愈历史项目：旧「详情接口未提供正文」方案被真实正文覆盖', async () => {
+    invoke.mockReset();
+    invoke.mockImplementation(async (command: string, args?: any) => {
+      if (command === 'read_text_file') return '## 创意正文\n（详情接口未提供正文，以上面简介与下方实现计划为准）';
+      if (command === 'proxy_http_request') {
+        return {
+          status: 200,
+          body: JSON.stringify({ status: 0, data: { renderInput: { content: '## 一、背景与问题\n真实正文' } } }),
+        };
+      }
+      return {};
+    });
+    const healed = await refreshIdeaSpecIfNeeded({
+      idea: { id: '159', sourceId: '159', title: '创意001', slug: '001-ai', categorySlug: 'office' },
+      plan: '直接开发',
+      remoteProjectUuid: 'proj-9',
+    }, '/tmp/idea-001');
+    expect(healed).toBe(true);
+    const write = invoke.mock.calls.find(
+      call => call[0] === 'write_text_file' && (call[1] as { path?: string })?.path === 'docs/创意方案.md',
+    );
+    expect(String((write?.[1] as { content?: string })?.content || '')).toContain('## 一、背景与问题\n真实正文');
   });
 });

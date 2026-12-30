@@ -35,7 +35,8 @@ import type { Project, CreateProjectInput } from '../types';
 import { loadSummaries } from '../services/projectStore';
 import { performProjectDelete } from '../services/performProjectDelete';
 import { ProjectList } from './ProjectList';
-import { DeleteProjectDialog, type DeleteChoice } from './DeleteProjectDialog';
+import { ProjectDeleteGate } from './ProjectDeleteGate';
+import { ProjectWorkspace } from './ProjectWorkspace';
 import { useProjectSync } from './useProjectSync';
 import { ProjectCreateModal } from './ProjectCreateModal';
 import { useProjectSettings } from './ProjectSettingsHost';
@@ -53,6 +54,20 @@ import {
 import { approveInstall } from '../../../services/marketplace/installApproval';
 import { loadInstallSourceInfo } from '../../../services/marketplace/installSource';
 import GuideHelpButton from '../../../components/onboarding/GuideHelpButton';
+import { showAppToast } from '../../../services/toast';
+import { accountBridgeService } from '../../../services/accountBridge';
+import { mcpRegistry } from '../../../services/mcp';
+import { loadEmployeeOptions, type EmployeeOption } from '../../../features/feedback/employeeOptions';
+import { readProjectBinding, writeProjectBinding } from '../services/projectBinding';
+import {
+  createRemoteProject,
+  errorMessage,
+  fetchProjectWorkspace,
+  onlineInfoFromWorkspace,
+  readProjectUuid,
+  updateExecutionConfig,
+  type ProjectOnlineInfo,
+} from '../services/projectWorkspaceApi';
 
 type SubTab = 'my-projects';
 
@@ -84,6 +99,27 @@ export const ProjectsPage: React.FC = () => {
 
   // 删除确认弹窗（活跃/归档共用同一组件，allowArchive 决定是否显示「仅归档」）
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+
+  // plan 200 W1 — 项目工作区页（AppsPage 内部路由态，不改侧栏导航）
+  const [workspaceTarget, setWorkspaceTarget] = useState<Project | null>(null);
+
+  // plan 200 W5 — 远端项目的在线状态（按本地 project.id 索引）
+  const [onlineByProject, setOnlineByProject] = useState<Record<string, ProjectOnlineInfo>>({});
+
+  // plan 200 W3 — 新建弹窗的员工选项（本机/组织员工）
+  const [employeeOptions, setEmployeeOptions] = useState<EmployeeOption[]>([]);
+
+  // plan 200 W3 — 连接器选项（已启用的 MCP 服务标识）
+  const connectorOptions = React.useMemo(() => {
+    try {
+      return mcpRegistry
+        .getEnabledServers()
+        .map((server) => String(server?.id ?? ''))
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  }, []);
 
   // 导入菜单
   const importMenuRef = useRef<HTMLDivElement>(null);
@@ -157,21 +193,77 @@ export const ProjectsPage: React.FC = () => {
     [dispatch],
   );
 
-  // 删除 → 打开三选项确认弹窗
+  // 删除 → 打开删除权限门（本地应用走三选项确认弹窗；远端项目按平台状态分级）
   const handleDelete = useCallback((project: Project) => {
     setDeleteTarget(project);
   }, []);
 
-  // 弹窗内选择后执行
-  const handleDeleteChoose = useCallback(
-    (choice: DeleteChoice) => {
-      const project = deleteTarget;
-      if (!project) return;
-      setDeleteTarget(null);
-      void performProjectDelete(dispatch, project, choice);
-    },
-    [deleteTarget, dispatch],
-  );
+  // 进入项目工作区页
+  const handleOpenWorkspace = useCallback((project: Project) => {
+    setWorkspaceTarget(project);
+  }, []);
+
+  // plan 200 W5 — 同步单个远端项目的在线状态
+  const handleSyncStatus = useCallback((project: Project) => {
+    void (async () => {
+      const binding = await readProjectBinding(project.path);
+      if (!binding.remoteProjectUuid) return;
+      try {
+        const ws = await fetchProjectWorkspace(binding.remoteProjectUuid);
+        setOnlineByProject((cur) => ({
+          ...cur,
+          [project.id]: onlineInfoFromWorkspace(ws),
+        }));
+      } catch (err) {
+        showAppToast(`同步状态失败：${errorMessage(err, '无法连接平台')}`, 'error');
+      }
+    })();
+  }, []);
+
+  // plan 200 W5 — 应用列表加载后，为已绑定平台的项目拉取在线状态
+  React.useEffect(() => {
+    let cancelled = false;
+    for (const project of activeProjects) {
+      void (async () => {
+        const binding = await readProjectBinding(project.path);
+        if (cancelled || !binding.remoteProjectUuid) return;
+        try {
+          const ws = await fetchProjectWorkspace(binding.remoteProjectUuid);
+          if (cancelled) return;
+          setOnlineByProject((cur) => ({
+            ...cur,
+            [project.id]: onlineInfoFromWorkspace(ws),
+          }));
+        } catch {
+          if (cancelled) return;
+          setOnlineByProject((cur) =>
+            cur[project.id] ? cur : { ...cur, [project.id]: { online: false } },
+          );
+        }
+      })();
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProjects]);
+
+  // plan 200 W3 — 打开新建弹窗时加载员工选项（失败 ⇒ 空列表，不阻断创建）
+  React.useEffect(() => {
+    if (!showCreateModal) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const session = await accountBridgeService.getSession();
+        const result = await loadEmployeeOptions(session?.daoId);
+        if (!cancelled) setEmployeeOptions(result.options);
+      } catch {
+        if (!cancelled) setEmployeeOptions([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showCreateModal]);
 
   // 导入 — 使用现有文件夹
   // 置顶切换
@@ -182,11 +274,47 @@ export const ProjectsPage: React.FC = () => {
     [dispatch],
   );
 
-  // 创建项目
+  // 创建项目（plan 200 W3：本地立即创建；已登录时同步创建平台项目并写入执行配置）
   const handleCreate = useCallback(
     (input: CreateProjectInput) => {
-      dispatch(createProject(input));
+      const {
+        slug,
+        instruction,
+        connectors,
+        employees,
+        ...baseInput
+      } = input;
+      dispatch(createProject(baseInput));
       setShowCreateModal(false);
+
+      const trimmedName = baseInput.name.trim();
+      if (trimmedName.length < 2) {
+        showAppToast('应用已在本地创建（平台项目名称至少 2 个字，未同步到平台）', 'info');
+        return;
+      }
+      void (async () => {
+        try {
+          const created = await createRemoteProject({
+            name: trimmedName,
+            description: baseInput.description?.trim() || undefined,
+            ...(slug ? { code: slug } : {}),
+          });
+          const uuid = readProjectUuid(created);
+          if (!uuid) throw new Error('平台未返回项目编号');
+          await updateExecutionConfig(uuid, {
+            instruction: instruction ?? '',
+            connectors: connectors ?? [],
+            employees: employees ?? [],
+          });
+          await writeProjectBinding(baseInput.path, uuid);
+          showAppToast('已创建应用（项目）并保存执行配置', 'info');
+        } catch (err) {
+          showAppToast(
+            `应用已在本地创建，但平台项目同步失败：${errorMessage(err)}`,
+            'error',
+          );
+        }
+      })();
     },
     [dispatch],
   );
@@ -309,6 +437,21 @@ export const ProjectsPage: React.FC = () => {
   }, [importConfirm, importDispatching, dispatch]);
 
 
+  // plan 200 W1 — 进入项目工作区页（AppsPage 内部路由态，不改侧栏导航）
+  if (workspaceTarget) {
+    return (
+      <ProjectWorkspace
+        project={workspaceTarget}
+        onBack={() => setWorkspaceTarget(null)}
+        onOpen={handleOpen}
+        onSettings={handleSettings}
+        onDelete={handleDelete}
+        connectorOptions={connectorOptions}
+        employeeOptions={employeeOptions}
+      />
+    );
+  }
+
   return (
     <div className="h-full w-full flex flex-col bg-claude-bg">
       {/* 顶栏：子 Tab */}
@@ -396,6 +539,9 @@ export const ProjectsPage: React.FC = () => {
               onArchive={handleArchive}
               onDelete={handleDelete}
               onTogglePin={handleTogglePin}
+              onOpenWorkspace={handleOpenWorkspace}
+              onlineByProject={onlineByProject}
+              onSyncStatus={handleSyncStatus}
             />
 
             {/* 归档项目 */}
@@ -421,6 +567,9 @@ export const ProjectsPage: React.FC = () => {
                     onSettings={handleSettings}
                     onUnarchive={handleUnarchive}
                     onDelete={handleDelete}
+                    onOpenWorkspace={handleOpenWorkspace}
+                    onlineByProject={onlineByProject}
+                    onSyncStatus={handleSyncStatus}
                     showArchived
                   />
                 )}
@@ -489,6 +638,8 @@ export const ProjectsPage: React.FC = () => {
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         onCreate={handleCreate}
+        employeeOptions={employeeOptions}
+        connectorOptions={connectorOptions}
       />
 
       {/* 项目设置弹窗由 App 顶层 host 渲染（v1.0.32），此处不挂实例。 */}
@@ -502,14 +653,17 @@ export const ProjectsPage: React.FC = () => {
         />
       )}
 
-      {/* 删除确认弹窗（三选一 / 归档项目两选一） */}
+      {/* 删除权限门（本地应用走三选项确认弹窗；远端项目按平台状态分级） */}
       {deleteTarget && (
-        <DeleteProjectDialog
-          projectName={deleteTarget.name}
-          projectPath={deleteTarget.path}
-          allowArchive={deleteTarget.status === 'active'}
-          onChoose={handleDeleteChoose}
+        <ProjectDeleteGate
+          project={deleteTarget}
           onCancel={() => setDeleteTarget(null)}
+          onProceedLocal={(choice) => {
+            const target = deleteTarget;
+            setDeleteTarget(null);
+            setWorkspaceTarget(null);
+            if (target) void performProjectDelete(dispatch, target, choice);
+          }}
         />
       )}
     </div>

@@ -15,8 +15,8 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { SelectionPanel } from '../../../features/feedback/components/SelectionPanel';
-import type { DiscoverSelection } from '../../../features/feedback/types';
+import { SelectionPanel, type IdeaDetailAction } from '../../../features/feedback/components/SelectionPanel';
+import type { DiscoverSelection, FeedbackIdea } from '../../../features/feedback/types';
 
 /** ⭐ FileManager 走 lazy：它是**重组件**（目录树 + 预览），不该拖慢发现页首屏。 */
 const FileManager = React.lazy(() => import('../../../components/FileManager'));
@@ -31,11 +31,13 @@ export interface DiscoverSidePanelProps {
   selection: DiscoverSelection | null;
   /** 收起右栏。 */
   onClose: () => void;
+  /** ⭐ plan 199 —— 创意详情「行动区」动作（委托创意列表执行真实动作）。 */
+  onIdeaAction?: (action: IdeaDetailAction, idea: FeedbackIdea) => void;
 }
 
 type PanelTab = 'files' | 'content';
 
-export function DiscoverSidePanel({ selection, onClose }: DiscoverSidePanelProps) {
+export function DiscoverSidePanel({ selection, onClose, onIdeaAction }: DiscoverSidePanelProps) {
   // ⭐ 初始宽度随窗口走：窄窗口（浏览器形态 / 小屏）下 380px 会把主区挤扁
   //   ⇒ 取 `min(380, 窗口宽的 32%)`，但不低于下限。
   const [width, setWidth] = useState(() => {
@@ -163,7 +165,7 @@ export function DiscoverSidePanel({ selection, onClose }: DiscoverSidePanelProps
           </React.Suspense>
         ) : (
           <div className="h-full overflow-y-auto">
-            <SelectionPanel selection={selection} />
+            <SelectionPanel selection={selection} onIdeaAction={onIdeaAction} />
           </div>
         )}
       </div>

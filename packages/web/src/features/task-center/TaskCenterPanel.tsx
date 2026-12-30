@@ -20,17 +20,27 @@
  *   ④ `~/.clawdao/dispatches.jsonl`（审计/排查用）。
  * ⚠️ fix-39 已定：CEO 派工只留 sidecar 一条链路 ⇒ **本轮不从任何入口把派工塞回本页**。
  *
- * ## 本页的四个视图（plan 122 W6 / 设计底稿 §10.9）
+ * ## 本页的正交两轴（plan 201 重排 —— 视图 × 类别）
+ *
+ * 用户 2026-12-30：「本来是 3 类，结果单独拉出来一类，看不太懂」⇒ 原来的「承接任务」
+ * 与「列表/日历/统计」不在同一维度。现在拆成两个**正交**的轴：
+ *
+ * ### 视图轴（全局操作，3 个）
  *
  * | 视图 | 内容 | 唯一数据源 |
  * |---|---|---|
- * | 列表 | 定时 + 运行时 + **托管承接单** | `selectUnifiedTasksWithManaged` |
- * | 日历 | 按日期语义落点（`onceAt` / `nextRun` / `notBefore`） | 同上 |
- * | 统计 | 统一统计 + **编排面板** | `selectTaskStats` / 编排层 |
- * | 承接任务 | 编排视图（**同一批数据的另一种切面**，不是另一份列表） | 同上（按 `sourceRef` 取子集） |
+ * | 列表 | 按**类别分段**（队列作业 / 定时任务 / 托管承接单） | `selectUnifiedTasksWithManaged` |
+ * | 日历 | 按日期语义落点（`onceAt` / `nextRun` / `notBefore`），按类别着色 | 同上 |
+ * | 统计 | 统一统计 + **按类别分卡** + 编排面板 | `selectTaskStats` / 编排层 |
+ *
+ * ### 类别轴（筛选，4 个）
+ *
+ * `全部` / `队列作业`（`queue`）/ `定时任务`（`scheduled`）/ `托管承接单`（`managed`）
+ * —— 类别只是筛选（卡片行 `TaskCategoryCards`），**不是**第四个页签。
  *
  * ⚠️ **统计只有一个出口**（`selectTaskStats`）—— 页面里任何数字都不许现算
  *   （React #185 红线：selector 内 `.filter()/.map()` 现算数组 ⇒ 无限重渲染）。
+ *   类别卡片计数也来自 `stats.bySource`（与总览同一次遍历）。
  *
  * @module features/task-center/TaskCenterPanel
  */
@@ -50,6 +60,13 @@ import { CalendarView } from './CalendarView';
 import { CreateTaskModal } from './CreateTaskModal';
 import { OrchestrationPanel } from './components/OrchestrationPanel';
 import { StatCards, type StatCard } from './components/StatCards';
+import {
+  TaskCategoryCards,
+  TaskSectionHeader,
+  type TaskCategoryCardItem,
+} from './components/TaskCategoryCards';
+import { TaskCategoryStats } from './components/TaskCategoryStats';
+import { UnifiedStatsDetail } from './components/UnifiedStatsDetail';
 import { UnifiedTaskList } from './components/UnifiedTaskList';
 import {
   computeManagedFunnel,
@@ -60,13 +77,18 @@ import {
   type CapacityPool,
 } from './orchestration';
 import {
-  CANONICAL_STATUS_LABEL,
+  TASK_SECTIONS,
+  filterTasksByCategory,
+  groupTasksBySource,
+  taskCategoryDef,
+  type TaskCategoryKey,
+} from './taskCategory';
+import {
   QUEUE_REASON_LABEL,
   selectExecutionsSafe,
   selectQueueItemsSafe,
   selectScheduledTasksSafe,
   selectUnifiedTasksWithManaged,
-  STATUS_ORDER,
   type UnifiedTask,
 } from './unifiedTask';
 import { quantizeNow, selectTaskStats } from './taskStats';
@@ -80,19 +102,25 @@ import { selectActiveProjects } from '../../store/slices/project.slice';
 const EMPTY_ORG_NODES: Array<{ id: string; data?: { name?: string } }> = [];
 const EMPTY_PROJECTS: Array<{ id: string; name: string; path: string }> = [];
 
-type TabKey = 'list' | 'calendar' | 'stats' | 'managed';
+type TabKey = 'list' | 'calendar' | 'stats';
 
-/** Tab 定义（**顺序即 UI 顺序**）。 */
+/** 视图页签（**顺序即 UI 顺序**；plan 201：只剩 3 个 —— 类别是筛选不是页签）。 */
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'list', label: '列表' },
   { key: 'calendar', label: '日历' },
   { key: 'stats', label: '统计' },
-  { key: 'managed', label: '承接任务' },
 ];
+
+/** 容量数字展示（`null` ⇒ 「未知」，不拿 0 冒充）。 */
+function formatCapacity(value: number | null | undefined): string {
+  return typeof value === 'number' ? String(value) : '未知';
+}
 
 export const TaskCenterPanel: React.FC = () => {
   const dispatch = useAppDispatch();
   const [tab, setTab] = useState<TabKey>('list');
+  /** ⭐ plan 201 —— 类别筛选（与视图正交：默认「全部」）。 */
+  const [category, setCategory] = useState<TaskCategoryKey>('all');
   const [showCreate, setShowCreate] = useState(false);
   const [editingTask, setEditingTask] = useState<ScheduledTask | null>(null);
   /** 从日历点过来时高亮那一条。 */
@@ -203,12 +231,14 @@ export const TaskCenterPanel: React.FC = () => {
   );
 
   // ── 编排层（两个容量池分开）──────────────────────────────────────────
+  const queuePool = useMemo(() => computeQueuePool(queueItems), [queueItems]);
+  const orchestratorPool = useMemo(
+    () => computeOrchestratorPool(managed.orchestrator, stats.managedCount),
+    [managed.orchestrator, stats.managedCount],
+  );
   const pools: CapacityPool[] = useMemo(
-    () => [
-      computeQueuePool(queueItems),
-      computeOrchestratorPool(managed.orchestrator, stats.managedCount),
-    ],
-    [queueItems, managed.orchestrator, stats.managedCount],
+    () => [queuePool, orchestratorPool],
+    [queuePool, orchestratorPool],
   );
   const waiting = useMemo(() => computeWaitingManaged(tasks, QUEUE_REASON_LABEL), [tasks]);
   const funnel = useMemo(() => computeManagedFunnel(tasks), [tasks]);
@@ -216,7 +246,51 @@ export const TaskCenterPanel: React.FC = () => {
     () => computeUrgentSlots(tasks, managed.orchestrator),
     [tasks, managed.orchestrator],
   );
-  const managedTasks = useMemo(() => tasks.filter(t => t.source === 'managed'), [tasks]);
+
+  // ── 类别轴（plan 201）：筛选 + 列表分段（纯函数在 taskCategory.ts）──────
+  const visibleTasks = useMemo(() => filterTasksByCategory(tasks, category), [tasks, category]);
+  const groupedTasks = useMemo(() => groupTasksBySource(tasks), [tasks]);
+
+  /**
+   * 类别卡片（**计数全部来自 `stats`** —— 与统计唯一出口同源，不在组件里数数组）。
+   * 容量/状态补充来自 `orchestration.ts` 的容量池与 `stats.byStatus`。
+   */
+  const categoryCards: TaskCategoryCardItem[] = useMemo(
+    () => [
+      {
+        key: 'all',
+        label: '全部',
+        count: stats.total,
+        description: taskCategoryDef('all').description,
+        tone: 'neutral',
+      },
+      {
+        key: 'queue',
+        label: taskCategoryDef('queue').label,
+        count: stats.bySource.queue.total,
+        description: taskCategoryDef('queue').description,
+        capacity: `本地队列池 运行 ${formatCapacity(queuePool.running)}/${formatCapacity(queuePool.maxParallel)} · 排队 ${formatCapacity(queuePool.queued)}`,
+        tone: 'blue',
+      },
+      {
+        key: 'scheduled',
+        label: taskCategoryDef('scheduled').label,
+        count: stats.bySource.scheduled.total,
+        description: taskCategoryDef('scheduled').description,
+        capacity: `待触发 ${stats.byStatus.scheduled} · 待处理 ${stats.byStatus.pending}`,
+        tone: 'amber',
+      },
+      {
+        key: 'managed',
+        label: taskCategoryDef('managed').label,
+        count: stats.bySource.managed.total,
+        description: taskCategoryDef('managed').description,
+        capacity: `托管编排池 运行 ${formatCapacity(orchestratorPool.running)}/${formatCapacity(orchestratorPool.maxParallel)} · 待验收 ${stats.managedByStatus.verifying}`,
+        tone: 'purple',
+      },
+    ],
+    [stats, queuePool, orchestratorPool],
+  );
 
   // ── 操作 ────────────────────────────────────────────────────────────
   const refreshAll = useCallback(() => {
@@ -286,14 +360,51 @@ export const TaskCenterPanel: React.FC = () => {
 
   const openTask = useCallback((task: UnifiedTask) => {
     setTab('list');
+    // 从日历点过来 ⇒ 类别回到「全部」，否则被筛掉的类别可能看不见高亮那条
+    setCategory('all');
     // 列表里按 id 高亮 —— 只切视图 + 记一个 id，不改数据
     setHighlight(task.id);
   }, []);
 
+  /** 列表渲染（分段 / 筛选共用同一份 props —— 行操作一个都不少）。 */
+  const renderTaskList = (listTasks: UnifiedTask[], showManaged: boolean) => (
+    <UnifiedTaskList
+      tasks={listTasks}
+      highlightId={highlight}
+      onEdit={handleEdit}
+      onToggle={handleToggle}
+      onDelete={handleDelete}
+      onTrigger={handleTrigger}
+      showManagedDetail={showManaged}
+      onManagedChanged={managed.refresh}
+      employees={employees}
+      onAssignEmployee={handleAssignEmployee}
+      projects={projects}
+    />
+  );
+
+  /** 某类别的空态（一行/一块说明；托管承接单沿用原 testid）。 */
+  const categoryEmpty = (key: TaskCategoryKey) => {
+    const def = taskCategoryDef(key);
+    return (
+      <div
+        data-testid={key === 'managed' ? 'task-center-managed-empty' : `task-section-empty-${key}`}
+        className={
+          key === 'managed'
+            ? 'text-center py-12 text-[12.5px] text-claude-textSecondary'
+            : 'rounded-lg border border-dashed border-claude-border px-3 py-2 text-[11.5px] text-claude-textTertiary'
+        }
+      >
+        {key === 'managed'
+          ? `暂无托管承接单。${def.emptyHint}`
+          : `暂无${def.label}。${def.emptyHint}`}
+      </div>
+    );
+  };
+
   // ⭐ v1.0.37 / plan 157 —— 本页的右键菜单（基础项由宿主自动追加）。
   const rootRef = useRef<HTMLDivElement>(null);
-  usePageContextMenu(rootRef, {
-    id: 'taskCenter',
+  usePageContextMenu(rootRef, {    id: 'taskCenter',
     items: [
       {
         id: 'taskCenter.copyPageText',
@@ -361,15 +472,10 @@ export const TaskCenterPanel: React.FC = () => {
       {/* ⭐⭐ 统计卡区：一行不换行 + 溢出指示（两个区域各自独立，这是任务中心那个） */}
       <StatCards cards={statCards} testId="statGrid" ariaLabel="任务统计" />
 
-      {/* Tab 壳 */}
+      {/* 视图页签（plan 201：3 个 —— 列表 / 日历 / 统计；类别是筛选不是页签） */}
       <div className="flex items-center gap-1 mb-3" data-testid="task-center-tabs">
         {TABS.map(entry => {
-          const count =
-            entry.key === 'list'
-              ? tasks.length
-              : entry.key === 'managed'
-                ? managedTasks.length
-                : undefined;
+          const count = entry.key === 'list' ? tasks.length : undefined;
           return (
             <button
               key={entry.key}
@@ -398,6 +504,9 @@ export const TaskCenterPanel: React.FC = () => {
         })}
       </div>
 
+      {/* ⭐ plan 201 —— 类别卡片行（筛选轴：全部 / 队列作业 / 定时任务 / 托管承接单） */}
+      <TaskCategoryCards items={categoryCards} active={category} onSelect={setCategory} />
+
       {tab === 'list' ? (
         tasks.length === 0 ? (
           <div
@@ -407,79 +516,79 @@ export const TaskCenterPanel: React.FC = () => {
             暂无执行任务。定时/循环任务到点、安装应用、或给反馈条目开托管后会出现在这里。
           </div>
         ) : (
-          <div data-guide-id="tasks.list">
-          <UnifiedTaskList
-            tasks={tasks}
-            highlightId={highlight}
-            onEdit={handleEdit}
-            onToggle={handleToggle}
-            onDelete={handleDelete}
-            onTrigger={handleTrigger}
-            onManagedChanged={managed.refresh}
-            employees={employees}
-            onAssignEmployee={handleAssignEmployee}
-            projects={projects}
-          />
+          <div data-guide-id="tasks.list" className="space-y-3">
+            {!managed.available && (category === 'all' || category === 'managed') ? (
+              <div
+                data-testid="task-center-managed-unavailable"
+                className="rounded-lg border border-claude-warning/40 bg-claude-warning/5 px-3 py-2 text-[11.5px] text-claude-textSecondary"
+              >
+                本机执行器未上报托管承接单
+                {managed.unavailableReason ? `：${managed.unavailableReason}` : ''}。
+                托管承接单由本机常驻执行器处理，它没运行时这里看不到进度（**不代表没有托管单**）。
+              </div>
+            ) : null}
+            {category === 'all' ? (
+              TASK_SECTIONS.map(def => {
+                const sectionTasks = groupedTasks[def.source];
+                return (
+                  <section
+                    key={def.key}
+                    data-testid={`task-section-${def.key}`}
+                    data-count={sectionTasks.length}
+                    className="space-y-1.5"
+                  >
+                    <TaskSectionHeader
+                      label={def.label}
+                      count={sectionTasks.length}
+                      description={def.description}
+                      tone={
+                        def.source === 'queue'
+                          ? 'blue'
+                          : def.source === 'managed'
+                            ? 'purple'
+                            : 'amber'
+                      }
+                    />
+                    {sectionTasks.length === 0
+                      ? categoryEmpty(def.key)
+                      : renderTaskList(sectionTasks, def.source === 'managed')}
+                  </section>
+                );
+              })
+            ) : (
+              <section
+                data-testid={`task-section-${category}`}
+                data-count={visibleTasks.length}
+                className="space-y-1.5"
+              >
+                <TaskSectionHeader
+                  label={taskCategoryDef(category).label}
+                  count={visibleTasks.length}
+                  description={taskCategoryDef(category).description}
+                  tone={category === 'queue' ? 'blue' : category === 'managed' ? 'purple' : 'amber'}
+                />
+                {visibleTasks.length === 0
+                  ? categoryEmpty(category)
+                  : renderTaskList(visibleTasks, category === 'managed')}
+              </section>
+            )}
           </div>
         )
       ) : null}
 
       {tab === 'calendar' ? (
-        <CalendarView tasks={tasks} onOpenTask={openTask} />
+        <CalendarView tasks={visibleTasks} onOpenTask={openTask} colorBySource />
       ) : null}
 
       {tab === 'stats' ? (
         <div className="space-y-4">
+          <TaskCategoryStats stats={stats} />
           <UnifiedStatsDetail
             byStatus={stats.byStatus}
             byKind={stats.byKind}
             byAssignee={stats.byAssignee}
             managedCount={stats.managedCount}
           />
-          <OrchestrationPanel
-            pools={pools}
-            waiting={waiting}
-            funnel={funnel}
-            urgentSlots={urgentSlots}
-          />
-        </div>
-      ) : null}
-
-      {tab === 'managed' ? (
-        <div className="space-y-3">
-          {!managed.available ? (
-            <div
-              data-testid="task-center-managed-unavailable"
-              className="rounded-lg border border-claude-warning/40 bg-claude-warning/5 px-3 py-2 text-[11.5px] text-claude-textSecondary"
-            >
-              本机执行器未上报托管承接单{managed.unavailableReason ? `：${managed.unavailableReason}` : ''}。
-              托管承接单由本机常驻执行器处理，它没运行时这里看不到进度（**不代表没有托管单**）。
-            </div>
-          ) : null}
-          {managedTasks.length === 0 ? (
-            <div
-              data-testid="task-center-managed-empty"
-              className="text-center py-12 text-[12.5px] text-claude-textSecondary"
-            >
-              暂无托管承接单。在「发现 › 反馈」里给一条 issue 开「交给 ClawDao 自动处理」后，
-              它会出现在这里。
-            </div>
-          ) : (
-            <UnifiedTaskList
-              tasks={managedTasks}
-              highlightId={highlight}
-              onEdit={handleEdit}
-              onToggle={handleToggle}
-              onDelete={handleDelete}
-              onTrigger={handleTrigger}
-              showManagedDetail
-              onManagedChanged={managed.refresh}
-              employees={employees}
-              onAssignEmployee={handleAssignEmployee}
-              projects={projects}
-            />
-          )}
-          {/* ⭐ 承接任务 = 同一批数据的另一种切面 ⇒ 编排面板在这里也出现（不是第二份列表） */}
           <OrchestrationPanel
             pools={pools}
             waiting={waiting}
@@ -503,85 +612,5 @@ export const TaskCenterPanel: React.FC = () => {
     </div>
   );
 };
-
-/**
- * 统计详情（按状态 / 按触发方式 / 按执行人）。
- *
- * ⚠️ 这是「统计」Tab 的**细分**，与顶部统计卡**同源**（都来自 `selectTaskStats`）。
- */
-function UnifiedStatsDetail({
-  byStatus,
-  byKind,
-  byAssignee,
-  managedCount,
-}: {
-  byStatus: Record<string, number>;
-  byKind: Record<string, number>;
-  byAssignee: Array<{ assigneeId: string; count: number }>;
-  managedCount: number;
-}) {
-  const statusEntries = Object.keys(byStatus)
-    .filter(key => (byStatus[key] ?? 0) > 0)
-    .sort((a, b) => (STATUS_ORDER[a as keyof typeof STATUS_ORDER] ?? 99) - (STATUS_ORDER[b as keyof typeof STATUS_ORDER] ?? 99));
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-3" data-testid="task-center-stats-detail">
-      <div className="rounded-lg border border-claude-border bg-claude-surface p-3">
-        <h4 className="text-[12px] font-medium text-claude-text mb-2">按状态</h4>
-        {statusEntries.length === 0 ? (
-          <p className="text-[11.5px] text-claude-textSecondary">暂无</p>
-        ) : (
-          <ul className="space-y-1">
-            {statusEntries.map(key => (
-              <li key={key} className="flex items-center justify-between text-[11.5px]">
-                <span className="text-claude-textSecondary">
-                  {CANONICAL_STATUS_LABEL[key as keyof typeof CANONICAL_STATUS_LABEL] ?? key}
-                </span>
-                <b className="text-claude-text tabular-nums">{byStatus[key]}</b>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="rounded-lg border border-claude-border bg-claude-surface p-3">
-        <h4 className="text-[12px] font-medium text-claude-text mb-2">按触发方式</h4>
-        <ul className="space-y-1">
-          {(
-            [
-              ['instant', '立即执行'],
-              ['once', '一次性'],
-              ['interval', '间隔'],
-              ['cron', '循环'],
-            ] as const
-          ).map(([key, label]) => (
-            <li key={key} className="flex items-center justify-between text-[11.5px]">
-              <span className="text-claude-textSecondary">{label}</span>
-              <b className="text-claude-text tabular-nums">{byKind[key] ?? 0}</b>
-            </li>
-          ))}
-        </ul>
-        {managedCount > 0 ? (
-          <p className="mt-2 text-[10.5px] text-claude-textTertiary">
-            其中托管承接单 {managedCount} 条（执行器在本机常驻进程，不是定时任务）
-          </p>
-        ) : null}
-      </div>
-      <div className="rounded-lg border border-claude-border bg-claude-surface p-3">
-        <h4 className="text-[12px] font-medium text-claude-text mb-2">按执行人</h4>
-        {byAssignee.length === 0 ? (
-          <p className="text-[11.5px] text-claude-textSecondary">暂无</p>
-        ) : (
-          <ul className="space-y-1">
-            {byAssignee.map(entry => (
-              <li key={entry.assigneeId} className="flex items-center justify-between text-[11.5px]">
-                <span className="text-claude-textSecondary truncate">{entry.assigneeId}</span>
-                <b className="text-claude-text tabular-nums">{entry.count}</b>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export default TaskCenterPanel;

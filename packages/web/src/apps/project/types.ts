@@ -56,6 +56,14 @@ export interface CreateProjectInput {
   tags?: string[];
   author?: string;
   version?: string;
+  /** plan 200 W3：应用目录语义 slug（可选；合法时作为目录名）。 */
+  slug?: string;
+  /** plan 200 W3：执行指令（平台执行配置 instruction）。 */
+  instruction?: string;
+  /** plan 200 W3：连接器标识（平台执行配置 connectors）。 */
+  connectors?: string[];
+  /** plan 200 W3：员工快照（平台执行配置 employees）。 */
+  employees?: Array<{ id: string; name: string }>;
 }
 
 /** 更新项目的输入参数 */

@@ -15,10 +15,10 @@
  *   「待新增」/ 「流程草图」/ 「下沉为反馈」/ 配对码输入框，一律不许出现在用户界面。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { Provider } from 'react-redux';
-import { configureStore } from '@reduxjs/toolkit';
+import { configureStore, getDefaultMiddleware } from '@reduxjs/toolkit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
@@ -58,6 +58,9 @@ import { FeedbackSegment } from '../components/FeedbackSegment';
 import { IdeasSegment } from '../components/IdeasSegment';
 import { DiscoverTab } from '@/apps/project/components/DiscoverTab';
 import projectReducer from '@/store/slices/project.slice';
+import taskQueueReducer from '@/store/slices/taskQueue.slice';
+import { CEO_DRAFT_HANDOFF_KEY } from '@/hooks/useChatDraft';
+import { getIdeaExecutionMode, setIdeaExecutionMode } from '../ideaExecution';
 import type { FeedbackIssue } from '../types';
 
 /** ⭐ 创意页要 dispatch（建本地项目）⇒ 测试里给它一个**最小 store**。 */
@@ -508,5 +511,309 @@ describe('⭐ G16 —— 错误只显示人话，不甩 JSON 给用户', () => {
     expect(text).not.toContain('[tauri/web]');
     expect(text).not.toContain('{"error"');
     expect(text).not.toContain('HTTP 400');
+  });
+});
+
+describe('⭐ 创意认领申请闭环（票数未达标可申请、平台审批可见）', () => {
+  /** 按 URL 路由代理响应，让列表 / 我的申请 / 直接认领 / 提交申请各回各的。 */
+  const stubProxy = (handlers: {
+    mine?: unknown;
+    claim?: unknown;
+    claimRequest?: unknown;
+  }) => {
+    invoke.mockImplementation(async (command: string, args?: any) => {
+      if (command === 'home_directory') return '/Users/tester';
+      if (command !== 'proxy_http_request') return {};
+      const url = String(args?.req?.url || '');
+      const body = (payload: unknown) => ({
+        status: 200,
+        body: JSON.stringify({ status: 0, data: payload }),
+      });
+      if (url.includes('post-implementation-applications/mine')) {
+        return body(handlers.mine ?? { items: [], total: 0 });
+      }
+      if (url.endsWith('/claim-request')) {
+        return handlers.claimRequest ?? body({ id: 9, postId: 42, status: 'pending' });
+      }
+      if (url.endsWith('/claim')) {
+        return handlers.claim ?? body({
+          application: { id: 1 },
+          project: { uuid: 'proj-1', name: '示例创意' },
+        });
+      }
+      if (url.includes('/public/categories')) return body({ items: [] });
+      return body({
+        items: [
+          {
+            publishedPostId: 5,
+            sourcePostId: 42,
+            title: '示例创意',
+            summary: '一个只做内容创作的人。',
+            likes: 1,
+            voteBaseCount: 0,
+            voteThreshold: 50,
+            status: 'published',
+          },
+        ],
+        total: 1,
+      });
+    });
+  };
+
+  beforeEach(() => {
+    stubProxy({});
+  });
+
+  it('★ 抽屉里同时有「我来实现」与「提交认领申请」入口', async () => {
+    renderWithStore(<IdeasSegment />);
+    fireEvent.click(await screen.findByTestId('idea-claim-5'));
+    expect(screen.getByText('提交认领申请')).toBeTruthy();
+    expect(screen.getByText(/票数未达标时可提交认领申请，由平台审批认领/)).toBeTruthy();
+  });
+
+  it('★ 票数未达标 422 后给出「改为提交认领申请」按钮，点了打 /claim-request', async () => {
+    stubProxy({
+      claim: {
+        status: 422,
+        body: JSON.stringify({
+          status: 1,
+          msg: '票数未达标（1/50），无法直接认领。可提交申请，由平台审批认领',
+        }),
+      },
+    });
+    renderWithStore(<IdeasSegment />);
+    fireEvent.click(await screen.findByTestId('idea-claim-5'));
+    fireEvent.change(screen.getByTestId('idea-claim-plan'), {
+      target: { value: '先做最小可用版本' },
+    });
+    fireEvent.click(screen.getByTestId('idea-claim-confirm'));
+
+    expect(await screen.findByTestId('idea-claim-approval-fallback')).toBeTruthy();
+    expect(screen.getByText(/票数未达标（1\/50）/)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('idea-claim-approval-fallback'));
+    await waitFor(() => {
+      const call = invoke.mock.calls.find(
+        ([cmd, payload]: any[]) =>
+          cmd === 'proxy_http_request' && String(payload?.req?.url || '').endsWith('/42/claim-request'),
+      );
+      expect(call).toBeTruthy();
+      expect(call[1].req.bodyJson).toEqual({ plan: '先做最小可用版本' });
+    });
+  });
+
+  it('★ 已有待审批申请时显示「审批中」且不允许重复提交', async () => {
+    stubProxy({
+      mine: { items: [ { id: 9, postId: 42, status: 'pending', claimMode: 'approval' } ], total: 1 },
+    });
+    renderWithStore(<IdeasSegment />);
+    expect(await screen.findByTestId('idea-application-5')).toBeTruthy();
+    expect(screen.getByText('审批中')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('idea-claim-5'));
+    expect(screen.queryByTestId('idea-claim-request')).toBeNull();
+    expect(screen.getByTestId('idea-application-status').textContent).toContain('等待平台审批');
+  });
+
+  it('★ 被驳回时展示驳回原因，且允许重新提交申请', async () => {
+    stubProxy({
+      mine: {
+        items: [
+          {
+            id: 9,
+            postId: 42,
+            status: 'rejected',
+            claimMode: 'approval',
+            reviewRemark: '方案不够具体，请补充交付物',
+          },
+        ],
+        total: 1,
+      },
+    });
+    renderWithStore(<IdeasSegment />);
+    expect(await screen.findByText('已驳回')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('idea-claim-5'));
+    expect(screen.getByTestId('idea-application-status').textContent).toContain('方案不够具体');
+    expect(screen.getByTestId('idea-claim-request')).toBeTruthy();
+  });
+});
+
+describe('⭐⭐ 创意审批通过后的执行闭环（对齐「反馈」的执行方式）', () => {
+  const stubProxy = (mine: unknown) => {
+    invoke.mockImplementation(async (command: string, args?: any) => {
+      if (command === 'home_directory') return '/Users/tester';
+      if (command !== 'proxy_http_request') return {};
+      const url = String(args?.req?.url || '');
+      const body = (payload: unknown) => ({
+        status: 200,
+        body: JSON.stringify({ status: 0, data: payload }),
+      });
+      if (url.includes('post-implementation-applications/mine')) return body(mine);
+      if (url.includes('/public/categories')) return body({ items: [] });
+      // ⭐ 真实详情端点按 publishedPostId 取，正文在 renderInput.content
+      if (url.includes('/public/posts/5')) {
+        return body({
+          publishedPostId: 5,
+          sourcePostId: 42,
+          renderInput: {
+            title: '示例创意',
+            content: '## 一、背景与问题\n完整创意正文：一句话变一篇文章，自动配封面插图。',
+          },
+        });
+      }
+      return body({
+        items: [
+          {
+            publishedPostId: 5,
+            sourcePostId: 42,
+            title: '示例创意',
+            summary: '一个只做内容创作的人。',
+            slug: '001-ai',
+            categorySlug: 'office',
+            likes: 1,
+            voteBaseCount: 0,
+            voteThreshold: 50,
+            status: 'published',
+          },
+        ],
+        total: 1,
+      });
+    });
+  };
+
+  const acceptedMine = {
+    items: [
+      {
+        id: 9,
+        postId: 42,
+        status: 'accepted',
+        claimMode: 'approval',
+        plan: '先做选题与排版',
+        projectUuid: 'proj-9',
+      },
+    ],
+    total: 1,
+  };
+
+  function renderWithTaskStore() {
+    const dispatched: any[] = [];
+    const store = configureStore({
+      reducer: { project: projectReducer, taskQueue: taskQueueReducer },
+      middleware: getDefaultMiddleware => getDefaultMiddleware().concat(() => next => action => {
+        dispatched.push(action);
+        return next(action);
+      }),
+    });
+    const view = render(<Provider store={store}><IdeasSegment /></Provider>);
+    return { dispatched, store, ...view };
+  }
+
+  const enqueuedTasks = (dispatched: any[]) =>
+    dispatched.filter(action => action.type === 'taskQueue/enqueue/fulfilled');
+
+  beforeEach(() => {
+    invoke.mockReset();
+    window.localStorage.clear();
+    window.localStorage.setItem('ddnHubAccountBaseUrl', 'https://limschain.com');
+    stubProxy(acceptedMine);
+  });
+
+  it('★ 自动模式：审批通过 ⇒ 自动建应用 + 写 docs/创意方案.md + 派无人值守任务', async () => {
+    expect(getIdeaExecutionMode()).toBe('auto');
+    const { dispatched } = renderWithTaskStore();
+
+    await waitFor(() => {
+      expect(enqueuedTasks(dispatched)).toHaveLength(1);
+    });
+    const task = enqueuedTasks(dispatched)[0].payload;
+    expect(task.params.ideaExecution.remoteProjectUuid).toBe('proj-9');
+    expect(task.params.ideaExecution.applicationId).toBe(9);
+    expect(task.runtimePrefs.alwaysApprove).toBe(true);
+    expect(task.content).toContain('docs/创意方案.md');
+
+    const spec = invoke.mock.calls.find(
+      call => call[0] === 'write_text_file' && (call[1] as { path?: string })?.path === 'docs/创意方案.md',
+    );
+    const specContent = String((spec?.[1] as { content?: string })?.content || '');
+    expect(specContent).toContain('先做选题与排版');
+    expect(specContent).toContain('完整创意正文：一句话变一篇文章，自动配封面插图');
+    expect(specContent).not.toContain('详情接口未提供正文');
+    expect(specContent).toContain('https://limschain.com/ideas/office/001-ai');
+    expect(await screen.findByTestId('idea-execution-notice')).toBeTruthy();
+
+    // 重复轮询不会二次派工
+    expect(enqueuedTasks(dispatched)).toHaveLength(1);
+  });
+
+  it('★ 拿不到创意正文 ⇒ 不建应用、不派工，并给出明确错误（绝不拿简介冒充正文）', async () => {
+    // 用真实应用列表 + 404 详情，模拟正文接口故障
+    stubProxy(acceptedMine);
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args?: any) => {
+      const url = String(args?.req?.url || '');
+      if (command === 'proxy_http_request' && url.includes('/public/posts/')) {
+        return { status: 404, body: JSON.stringify({ status: 1, msg: 'not found' }) };
+      }
+      return original(command, args);
+    });
+    const toasts: string[] = [];
+    const onToast = (event: Event) => {
+      toasts.push(String((event as CustomEvent<{ message?: string }>).detail?.message || ''));
+    };
+    window.addEventListener('app:showToast', onToast);
+
+    const { dispatched } = renderWithTaskStore();
+    await waitFor(() => expect(toasts.some(text => text.includes('未能获取创意正文'))).toBe(true));
+    expect(enqueuedTasks(dispatched)).toHaveLength(0);
+    expect(invoke.mock.calls.filter(
+      call => call[0] === 'ensure_directory' && String((call[1] as { path?: string })?.path || '').includes('示例创意'),
+    )).toHaveLength(0);
+    window.removeEventListener('app:showToast', onToast);
+  });
+
+  it('★ 手动模式：停在「已认领」，给「直接执行」「进入会话」两个按钮，点了才派工', async () => {
+    setIdeaExecutionMode('manual');
+    const { dispatched } = renderWithTaskStore();
+    expect(await screen.findByTestId('idea-application-5')).toBeTruthy();
+    expect(enqueuedTasks(dispatched)).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId('idea-claim-5'));
+    expect(screen.getByTestId('idea-execute-now').textContent).toContain('直接执行');
+    expect(screen.getByTestId('idea-enter-session').textContent).toContain('进入会话');
+    expect(screen.getByText(/在应用列表查看/)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('idea-execute-now'));
+    await waitFor(() => {
+      expect(enqueuedTasks(dispatched)).toHaveLength(1);
+    });
+    expect(enqueuedTasks(dispatched)[0].payload.params.ideaExecution.applicationId).toBe(9);
+  });
+
+  it('★「进入会话」：写交接稿并跳老板页，不自动派工', async () => {
+    setIdeaExecutionMode('manual');
+    const navigated = vi.fn();
+    window.addEventListener('clawdao-navigate-stage', navigated);
+    const { dispatched } = renderWithTaskStore();
+
+    fireEvent.click(await screen.findByTestId('idea-claim-5'));
+    fireEvent.click(screen.getByTestId('idea-enter-session'));
+
+    await waitFor(() => expect(navigated).toHaveBeenCalledTimes(1));
+    expect(window.localStorage.getItem(CEO_DRAFT_HANDOFF_KEY)).toContain('docs/创意方案.md');
+    expect(enqueuedTasks(dispatched)).toHaveLength(0);
+    window.removeEventListener('clawdao-navigate-stage', navigated);
+  });
+
+  it('★「在应用列表查看」：跳到应用列表', async () => {
+    const navigated = vi.fn();
+    window.addEventListener('clawdao-navigate-apps', navigated);
+    renderWithTaskStore();
+
+    await waitFor(() => expect(screen.getByTestId('idea-execution-notice')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('idea-claim-5'));
+    fireEvent.click(screen.getByTestId('idea-project-link'));
+    expect(navigated).toHaveBeenCalledTimes(1);
+    window.removeEventListener('clawdao-navigate-apps', navigated);
   });
 });

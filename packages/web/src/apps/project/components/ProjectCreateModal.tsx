@@ -24,6 +24,11 @@ import { showAppToast } from '../../../services/toast';
 import { sniffManifests, buildProjectMeta } from '../services/manifestSniffer';
 import { generateMetadata } from '../services/metadataGenerator';
 import { writeProjectMeta } from '../services/projectMeta';
+import { deriveAppFolderName, validateAppSlug } from '../services/projectSlug';
+
+/** plan 200 W3：新建应用时默认填入的执行指令模板。 */
+export const DEFAULT_EXECUTION_INSTRUCTION =
+  '按项目计划推进任务，完成后回报进展与结果；遇到阻塞先记录再继续。';
 
 export interface ProjectCreateModalProps {
   open: boolean;
@@ -33,6 +38,10 @@ export interface ProjectCreateModalProps {
   defaultPath?: string;
   /** 预设名称 */
   defaultName?: string;
+  /** plan 200 W3：可选员工清单（来自本机/组织员工）；未提供 ⇒ 不显示员工选项 */
+  employeeOptions?: Array<{ id: string; name: string }>;
+  /** plan 200 W3：可选连接器标识（来自已启用的 MCP 服务）；未提供 ⇒ 无连接器选项 */
+  connectorOptions?: string[];
 }
 
 export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
@@ -41,9 +50,12 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
   onCreate,
   defaultPath,
   defaultName,
+  employeeOptions = [],
+  connectorOptions = [],
 }) => {
   const { t } = useTranslation();
   const [name, setName] = useState(defaultName || '');
+  const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
   const [path, setPath] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -51,6 +63,9 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
   const [author, setAuthor] = useState('');
   const [minClawdaoVersion, setMinClawdaoVersion] = useState('');
   const [aiInfer, setAiInfer] = useState(true);
+  const [instruction, setInstruction] = useState(DEFAULT_EXECUTION_INSTRUCTION);
+  const [connectors, setConnectors] = useState<string[]>([]);
+  const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -58,6 +73,7 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
   useEffect(() => {
     if (open) {
       setName(defaultName || '');
+      setSlug('');
       setDescription('');
       setPath('');
 
@@ -66,6 +82,9 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
       setAuthor('');
       setMinClawdaoVersion('');
       setAiInfer(true);
+      setInstruction(DEFAULT_EXECUTION_INSTRUCTION);
+      setConnectors([]);
+      setEmployees([]);
       setError(null);
       setSubmitting(false);
       getDefaultProjectsDir()
@@ -102,6 +121,20 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
       setError(t('project.create.nameRequired'));
       return;
     }
+    // plan 200 W3：名称 ≤ 15 字
+    if (name.trim().length > 15) {
+      setError('项目名称不能超过 15 个字');
+      return;
+    }
+    // plan 200 W5：应用目录语义 slug（留空自动生成；填了就必须合法）
+    const explicitSlug = slug.trim();
+    if (explicitSlug) {
+      const verdict = validateAppSlug(explicitSlug);
+      if (!verdict.ok) {
+        setError(verdict.reason || '应用目录标识不合法');
+        return;
+      }
+    }
     if (!path.trim()) {
       setError(t('project.create.pathRequired'));
       return;
@@ -119,7 +152,8 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
     //
     // ⇒ 统一走 `joinDirectoryPath()`：按**基路径的形态**选分隔符
     //   （Windows 盘符 ⇒ `\`，POSIX ⇒ `/`），两种形态都对。
-    const finalPath = joinDirectoryPath(path.trim(), name.trim().replace(/\s+/g, '-'));
+    const folderName = deriveAppFolderName(name.trim(), explicitSlug);
+    const finalPath = joinDirectoryPath(path.trim(), folderName);
 
     setSubmitting(true);
     setError(null);
@@ -131,6 +165,10 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
       path: finalPath,
       tags: [],
       version: '1.0.0',
+      ...(explicitSlug ? { slug: explicitSlug } : {}),
+      instruction: instruction.trim(),
+      connectors: [...connectors],
+      employees: employees.map((e) => ({ id: e.id, name: e.name })),
     });
     onClose();
 
@@ -189,8 +227,27 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('project.create.namePlaceholder')}
+              maxLength={40}
               className="w-full bg-claude-surfaceInset border border-claude-border rounded-lg px-3 py-2 text-sm text-claude-text placeholder-claude-textSecondary focus:outline-none focus:ring-1 focus:ring-claude-accent"
               autoFocus
+            />
+            <p className="text-[11px] text-claude-textSecondary mt-1">
+              应用（项目）名称最多 15 个字（当前 {name.trim().length}/15）
+            </p>
+          </div>
+
+          {/* 应用目录标识（slug，可选） */}
+          <div>
+            <label className="block text-sm font-medium text-claude-text mb-1">
+              应用目录标识（slug）
+            </label>
+            <input
+              type="text"
+              data-testid="project-create-slug"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="留空自动生成（2–29 位小写字母 / 数字 / 连字符）"
+              className="w-full bg-claude-surfaceInset border border-claude-border rounded-lg px-3 py-2 text-sm text-claude-text placeholder-claude-textSecondary font-mono focus:outline-none focus:ring-1 focus:ring-claude-accent"
             />
           </div>
 
@@ -209,7 +266,9 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
                 //   旧实现硬拼 `'/'` ⇒ Windows 上显示成 `projects/测试应用`（用户实测）。
                 value={joinDirectoryPath(
                   path,
-                  name.trim() ? name.trim().replace(/\s+/g, '-') : t('project.create.nameLabel'),
+                  name.trim()
+                    ? deriveAppFolderName(name.trim(), slug.trim())
+                    : t('project.create.nameLabel'),
                 )}
                 readOnly
                 className="flex-1 bg-claude-surfaceInset border border-claude-border rounded-lg px-3 py-2 text-sm text-claude-text font-mono focus:outline-none cursor-default"
@@ -236,6 +295,95 @@ export const ProjectCreateModal: React.FC<ProjectCreateModalProps> = ({
             <p className="text-xs text-claude-textSecondary mt-1">
               项目将创建在所选文件夹下
             </p>
+          </div>
+
+          {/* 执行配置（plan 200 W3：指令 / 连接器 / 员工） */}
+          <div
+            data-testid="project-create-exec"
+            className="border-t border-claude-borderLight pt-3 space-y-3"
+          >
+            <div className="text-sm font-medium text-claude-text">执行配置</div>
+            <div>
+              <label className="block text-xs font-medium text-claude-textSecondary mb-1">
+                执行指令
+              </label>
+              <textarea
+                data-testid="project-create-instruction"
+                value={instruction}
+                onChange={(e) => setInstruction(e.target.value)}
+                rows={3}
+                placeholder="告诉 ClawDao 如何推进这个应用的项目"
+                className="w-full bg-claude-surfaceInset border border-claude-border rounded-lg px-3 py-2 text-xs text-claude-text placeholder-claude-textSecondary focus:outline-none focus:ring-1 focus:ring-claude-accent resize-none"
+              />
+            </div>
+            <div data-testid="project-create-connectors">
+              <label className="block text-xs font-medium text-claude-textSecondary mb-1">
+                连接器
+              </label>
+              {connectorOptions.length === 0 ? (
+                <p className="text-[11px] text-claude-textSecondary">未检测到已启用的连接器</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {connectorOptions.map((id) => {
+                    const checked = connectors.includes(id);
+                    return (
+                      <label
+                        key={id}
+                        className="flex items-center gap-1.5 text-xs text-claude-text cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          data-testid={`project-create-connector-${id}`}
+                          checked={checked}
+                          onChange={() =>
+                            setConnectors((cur) =>
+                              cur.includes(id) ? cur.filter((c) => c !== id) : [...cur, id],
+                            )
+                          }
+                          className="w-3.5 h-3.5 rounded border-claude-border text-claude-accent"
+                        />
+                        <span>{id}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div data-testid="project-create-employees">
+              <label className="block text-xs font-medium text-claude-textSecondary mb-1">
+                员工
+              </label>
+              {employeeOptions.length === 0 ? (
+                <p className="text-[11px] text-claude-textSecondary">暂无可选员工</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {employeeOptions.map((emp) => {
+                    const checked = employees.some((e) => e.id === emp.id);
+                    return (
+                      <label
+                        key={emp.id}
+                        className="flex items-center gap-1.5 text-xs text-claude-text cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          data-testid={`project-create-employee-${emp.id}`}
+                          checked={checked}
+                          onChange={() =>
+                            setEmployees((cur) =>
+                              cur.some((e) => e.id === emp.id)
+                                ? cur.filter((e) => e.id !== emp.id)
+                                : [...cur, { id: emp.id, name: emp.name }],
+                            )
+                          }
+                          className="w-3.5 h-3.5 rounded border-claude-border text-claude-accent"
+                        />
+                        <span>{emp.name || emp.id}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 展开/折叠高级选项 */}

@@ -163,6 +163,12 @@ export interface FeedbackIssueContext {
     score?: number;
   }>;
   task?: Record<string, unknown> | null;
+  // ── ⭐ plan 199：统一四段（进度 / 详情 / 时间线 / 行动）消费的服务端投影字段 ──
+  //   服务端下发时直接展示；缺失时走旧字段兜底（不抛错、不重算阶段）。
+  progress?: FeedbackIssueProgress | null;
+  project?: FeedbackProjectBrief | null;
+  timeline?: FeedbackTimelineItem[];
+  events?: Array<Record<string, unknown>>;
 }
 
 export interface FeedbackIssueDetail {
@@ -200,23 +206,111 @@ export interface FeedbackDeviceStatus {
 }
 
 /**
+ * ⭐ v1.0.41 / plan 199 —— 创意 / 反馈共用的**进度投影**形状（契约来自 ddn-hub
+ * v1.8.19 plan 061 §6 W6，字段冻结）：
+ * `{ stage, stageLabel, votes, threshold, project, application, timeline, steps }`。
+ *
+ * ⚠️ 客户端只做**展示映射**，不重算阶段（单一真相源在服务端 `lib/idea-progress.js`）。
+ */
+export interface IdeaProgressStep {
+  id: string;
+  label: string;
+  state: 'done' | 'current' | 'todo' | string;
+}
+
+export interface IdeaProgressTimelineEvent {
+  at: string;
+  type?: string;
+  text: string;
+}
+
+export interface IdeaProgressProject {
+  uuid?: string | null;
+  stage?: string;
+  owner?: string | null;
+  tasksDone?: number;
+  tasksTotal?: number;
+}
+
+export interface IdeaProgressApplication {
+  slug?: string | null;
+  online?: boolean;
+  url?: string | null;
+  folder?: string | null;
+}
+
+/** 创意进度投影（服务端 `progress` 字段；缺失时为 null / undefined，走旧字段兜底）。 */
+export interface IdeaProgress {
+  stage: string;
+  stageLabel?: string;
+  votes?: number;
+  /** 0 = 不设门槛（服务端口径）。 */
+  threshold?: number;
+  project?: IdeaProgressProject | null;
+  application?: IdeaProgressApplication | null;
+  timeline?: IdeaProgressTimelineEvent[];
+  steps?: IdeaProgressStep[];
+}
+
+/** 反馈 issue 的 5 步进度投影（服务端 `lib/issue-progress#progressOf`）。 */
+export interface FeedbackIssueProgress {
+  current?: number;
+  total?: number;
+  label?: string;
+  steps?: IdeaProgressStep[];
+}
+
+/** 反馈关联项目的摘要投影（服务端 `lib/idea-progress#projectBriefOf`，与创意同源）。 */
+export interface FeedbackProjectBrief {
+  uuid?: string | null;
+  name?: string | null;
+  status?: number | null;
+  stage?: string;
+  owner?: string | null;
+  tasksDone?: number;
+  tasksTotal?: number;
+}
+
+/** 反馈详情的时间线条目（服务端 `_buildTimeline` 合并评论 / 事件，字段宽松兼容）。 */
+export interface FeedbackTimelineItem {
+  at?: string;
+  type?: string;
+  text?: string;
+  kind?: string;
+  author?: string;
+  actorType?: string;
+  content?: string;
+  createdAt?: string;
+  [key: string]: unknown;
+}
+
+/**
  * 创意（来自 ddn-hub 公开 CMS 接口）。
  *
  * ⭐ plan 113：创意**可以认领**了 —— 认领走既有端点
  *   `POST /api/v1/cms/posts/:postId/claim`（**要的是源帖 id**，不是公开帖 id）。
+ *
+ * ⭐ plan 199：详情带服务端进度投影 `progress`（列表接口可能不带 ⇒ 详情按需补取）。
  */
 export interface FeedbackIdea {
   /** 公开帖 id（列表 key / 展示用）。 */
   id: string;
   /** ⭐ 源帖 id（`cms_posts.id`）—— **认领端点要的就是它**。 */
   sourceId: string;
+  /** 公开帖 slug（`/ideas/:categorySlug/:slug` 详情页地址与正文兜底查询）。 */
+  slug?: string;
+  categorySlug?: string;
   title: string;
   summary?: string;
   category?: string;
   votes?: number;
+  /** 服务端达标线（`voteThreshold`；缺失 = 服务端没给，不猜）。 */
+  threshold?: number;
   author?: string;
   /** 产品推进状态：voting / hit / shipped / archived。 */
   status?: string;
+  /** ⭐ plan 199：服务端进度投影（缺失时详情走旧字段兜底，不抛错）。 */
+  progress?: IdeaProgress | null;
 }
 
 /** 创意认领结果（ddn-hub 既有端点 `POST /api/v1/cms/posts/:postId/claim` 的返回）。 */

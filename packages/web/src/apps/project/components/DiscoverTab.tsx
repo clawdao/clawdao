@@ -41,6 +41,7 @@ import { usePageContextMenu } from '../../../features/contextMenu/usePageContext
 import { writeClipboard } from '../../../features/contextMenu/editOps';
 import { FeedbackSegment } from '../../../features/feedback/components/FeedbackSegment';
 import { IdeasSegment } from '../../../features/feedback/components/IdeasSegment';
+import type { IdeaDetailAction } from '../../../features/feedback/components/SelectionPanel';
 import type { DiscoverSelection, FeedbackIdea, FeedbackIssue } from '../../../features/feedback/types';
 import { DiscoverSidePanel } from './DiscoverSidePanel';
 
@@ -93,6 +94,20 @@ export const DiscoverTab: React.FC<DiscoverTabProps> = ({ onInstall: _onInstall 
    */
   const [panelOpen, setPanelOpen] = useState(false);
   const [selection, setSelection] = useState<DiscoverSelection | null>(null);
+  /**
+   * ⭐ plan 199 —— 创意详情「行动区」的真实动作由创意列表执行（单一机制）：
+   *   列表把处理函数登记进来，右侧详情只发动作意图。
+   */
+  const ideaDetailActionRef = useRef<((action: IdeaDetailAction, idea: FeedbackIdea) => void) | null>(null);
+  const registerIdeaDetailAction = useCallback(
+    (handler: (action: IdeaDetailAction, idea: FeedbackIdea) => void) => {
+      ideaDetailActionRef.current = handler;
+    },
+    [],
+  );
+  const handleIdeaAction = useCallback((action: IdeaDetailAction, idea: FeedbackIdea) => {
+    ideaDetailActionRef.current?.(action, idea);
+  }, []);
 
   /** 点列表行 ⇒ 在右栏「内容」页签打开。 */
   const selectIdea = useCallback((idea: FeedbackIdea) => {
@@ -207,13 +222,17 @@ export const DiscoverTab: React.FC<DiscoverTabProps> = ({ onInstall: _onInstall 
             </div>
           ) : (
             <div className="flex-1 min-h-0 overflow-y-auto">
-              <IdeasSegment onSelectIdea={selectIdea} />
+              <IdeasSegment onSelectIdea={selectIdea} onRegisterDetailAction={registerIdeaDetailAction} />
             </div>
           )}
         </div>
 
         {panelOpen ? (
-          <DiscoverSidePanel selection={selection} onClose={() => setPanelOpen(false)} />
+          <DiscoverSidePanel
+            selection={selection}
+            onClose={() => setPanelOpen(false)}
+            onIdeaAction={handleIdeaAction}
+          />
         ) : null}
       </div>
     </div>

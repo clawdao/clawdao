@@ -27,8 +27,32 @@
  */
 import { createSelector } from '@reduxjs/toolkit';
 import type { TaskExecution } from './taskCenter.thunks';
-import type { CanonicalStatus, UnifiedKind, UnifiedTask } from './unifiedTask';
+import type { CanonicalStatus, UnifiedKind, UnifiedSource, UnifiedTask } from './unifiedTask';
 import { CANONICAL_STATUSES } from './unifiedTask';
+
+/** 某一类任务（来源）的统计明细（plan 201 类别卡片 / 统计分卡共用，**唯一**出口）。 */
+export interface SourceStats {
+  /** 该类任务条数。 */
+  total: number;
+  /** 该类任务在各 canonical 状态的条数。 */
+  byStatus: Record<CanonicalStatus, number>;
+}
+
+/** 空状态数表（每次新建，避免共享引用被改写）。 */
+function emptyStatusCounts(): Record<CanonicalStatus, number> {
+  const counts = {} as Record<CanonicalStatus, number>;
+  for (const status of CANONICAL_STATUSES) counts[status] = 0;
+  return counts;
+}
+
+/** 空类别统计（三类来源固定键集）。 */
+function emptyBySource(): Record<UnifiedSource, SourceStats> {
+  return {
+    queue: { total: 0, byStatus: emptyStatusCounts() },
+    scheduled: { total: 0, byStatus: emptyStatusCounts() },
+    managed: { total: 0, byStatus: emptyStatusCounts() },
+  };
+}
 
 /** 统计结果（**唯一**形状 —— 界面别另造一份）。 */
 export interface TaskStats {
@@ -61,6 +85,10 @@ export interface TaskStats {
   byKind: Record<UnifiedKind, number>;
   /** 按执行人 Top（只统计有 `assigneeId` 的）。 */
   byAssignee: Array<{ assigneeId: string; count: number }>;
+
+  // ── 类别维度（plan 201：队列作业 / 定时任务 / 托管承接单）────────────
+  /** 按来源（类别）分统计 —— 类别卡片与统计分卡的**唯一**计数来源。 */
+  bySource: Record<UnifiedSource, SourceStats>;
 
   // ── 托管维度 ────────────────────────────────────────────────────────
   /** 托管承接单条数（用于卡片副标题「含托管承接单 N 条」）。 */
@@ -95,6 +123,7 @@ export const EMPTY_TASK_STATS: TaskStats = {
   avgDuration: null,
   byKind: { once: 0, interval: 0, cron: 0, instant: 0 },
   byAssignee: [],
+  bySource: emptyBySource(),
   managedCount: 0,
   managedByStatus: {
     running: 0,
@@ -205,12 +234,19 @@ export function computeTaskStats(
   };
   const byKind: Record<UnifiedKind, number> = { once: 0, interval: 0, cron: 0, instant: 0 };
   const managedByStatus: Record<CanonicalStatus, number> = { ...byStatus };
+  const bySource = emptyBySource();
   const assigneeCounts = new Map<string, number>();
   let managedCount = 0;
 
   for (const task of tasks) {
     byStatus[task.status] += 1;
     byKind[task.kind] += 1;
+    // ⭐ plan 201：类别维度与总览**同一次遍历** ⇒ 不可能与总数 / 状态数口径分叉
+    const sourceStats = bySource[task.source];
+    if (sourceStats) {
+      sourceStats.total += 1;
+      sourceStats.byStatus[task.status] += 1;
+    }
     if (task.source === 'managed') {
       managedCount += 1;
       managedByStatus[task.status] += 1;
@@ -247,6 +283,7 @@ export function computeTaskStats(
     avgDuration: exec.avgDuration,
     byKind,
     byAssignee,
+    bySource,
     managedCount,
     managedByStatus,
   };

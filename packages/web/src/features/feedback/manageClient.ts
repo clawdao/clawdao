@@ -208,7 +208,7 @@ export async function adoptClaimedIssue(issue: {
     }));
     return {
       enqueued: true,
-      message: '已认领并交给本机 ClawDao 处理（进度只在这台电脑上）。',
+      message: '已认领并交给 ClawDao 执行（进度只在这台电脑上）。',
     };
   } catch (error) {
     return {

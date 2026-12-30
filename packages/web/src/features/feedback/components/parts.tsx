@@ -112,10 +112,12 @@ export function Alert({
   tone = 'info',
   title,
   children,
+  testId,
 }: {
   tone?: 'info' | 'warn' | 'error';
   title: string;
   children?: React.ReactNode;
+  testId?: string;
 }) {
   const map = {
     info: 'bg-claude-accent/10 border-claude-accent/30 text-claude-text',
@@ -123,7 +125,10 @@ export function Alert({
     error: 'bg-claude-error/10 border-claude-error/30 text-claude-text',
   } as const;
   return (
-    <div className={`flex gap-2 items-start rounded-md border px-3 py-2 text-[12px] leading-relaxed ${map[tone]}`}>
+    <div
+      data-testid={testId}
+      className={`flex gap-2 items-start rounded-md border px-3 py-2 text-[12px] leading-relaxed ${map[tone]}`}
+    >
       <span className="font-bold shrink-0">{tone === 'error' ? '!' : tone === 'warn' ? '!' : 'i'}</span>
       <div className="min-w-0">
         <div className="font-medium">{title}</div>
