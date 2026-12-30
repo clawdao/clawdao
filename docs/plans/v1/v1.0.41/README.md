@@ -30,6 +30,7 @@
 | 201 | 主计划 | [任务中心重排：视图与类别正交](201-task-center-restructure.md) | 🟡 实施完成（真机待环境） |
 | 202 | 主计划 | [发现页版式对齐 demo（页签/双栏/应用卡片）](202-discover-layout-demo.md) | 🟡 实施完成（真机待环境） |
 | 203 | 主计划 | [发现 › 应用接入公开市场已发布内容（含员工/技能/MCP/应用）](203-discover-published-assets.md) | 🟡 实施完成（真机待环境） |
+| 204 | 主计划 | [统一发布中心（「去发布」：员工/技能/MCP/应用）](204-unified-publish-center.md) | 🟡 设计完成 · 待评审（未动代码） |
 <!-- PLAN-INDEX:END -->
 
 ## 2. 验收门槛
