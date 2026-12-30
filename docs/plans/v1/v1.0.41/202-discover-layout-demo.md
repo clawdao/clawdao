@@ -83,3 +83,10 @@
   - 发现 › 应用按设计稿 §0 第 11 行只给名称 / 描述 / 目录 / 已上线 / 在线地址 / 打开；未把 demo 我的应用卡片的「项目详情 / 同步状态」搬进发现页。
   - 计划 123「点列表行自动展开右栏」调整为「详情内嵌常驻 + 右栏手动展开且与选中内容同步」（demo 无右栏列；右栏作为既有能力保留）。
 - 回归：`npx vitest run src/features/feedback src/apps/project src/onboarding --globals` 424 例中 422 通过（仍仅 2 例既有基线 `tabTourAnchors` 的 `sessions.newSession`）；`npx tsc --noEmit` 0 错；`check-file-length` 无新增硬超阈值；变异 M6 / M7 / M8 均转红并还原全绿。真机截图仍待环境。
+
+### 2026-12-30 收尾：清理 2 例基线失败（tabTourAnchors）
+
+- 根因：`sessions.newSession` / `sessions.list` 是经共享组件 prop 透传的锚点（员工页 `<SessionListHeader newSessionGuideId="sessions.newSession" />` → `SessionListHeader` 内 `{ 'data-guide-id': newSessionGuideId }`；`<SessionColumnShell guideId="sessions.list" />` → 同理），旧扫描只认字面量 `data-guide-id="..."`，且把 JSDoc 注释里的 `data-guide-id="sessions.list"` 误判成已落地。
+- 修法（仅改守卫，不改产品代码/行为）：`tabTourAnchors.test.ts` 改用 TypeScript AST 扫描真实 JSX 属性（注释不计），并新增「调用点字面量传参 + 共享组件内透传到 data-guide-id」双条件解析；模板锚点判定保留。
+- ABAB 变异（均独立转红后还原全绿）：去掉 `SessionListHeader` 透传 → `sessions.newSession` 两例红；去掉调用点 `newSessionGuideId` 传参 → 红；去掉 `SessionColumnShell` 透传（注释仍在）→ `sessions.list` 红（证明注释不再充当锚点）。
+- 回归：`npx vitest run src/onboarding src/features/feedback src/apps/project --globals` 29 文件 424 例全绿；`npx tsc --noEmit` 0 错；文件长度无新增硬超阈值。

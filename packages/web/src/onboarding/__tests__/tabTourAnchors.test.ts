@@ -6,14 +6,21 @@
  * **不报错、不告警、测试全绿**。只有真机走查才发现「气泡怎么不跟着高亮走」。
  * （同 AGENTS.md §2026-10-11「plan 里写了 ≠ 代码里有」）
  *
- * 覆盖两类锚点：
- *   1. 字面量 `data-guide-id="apps.create"` —— 直接扫源码即可；
+ * 覆盖三类锚点：
+ *   1. 字面量 `data-guide-id="apps.create"` —— 用 TypeScript AST 找真实 JSX
+ *      属性（注释里的 `data-guide-id="..."` 不算，避免 JSDoc 误判成已落地）；
  *   2. 模板生成 `data-guide-id={`settings.${tab.key}`}` —— 扫模板 + 校验 key
- *      是否真的存在于该文件的 tab 列表里（否则模板在、key 不在，同样是死锚点）。
+ *      是否真的存在于该文件的 tab 列表里（否则模板在、key 不在，同样是死锚点）；
+ *   3. 共享组件透传（如员工页 `<SessionListHeader newSessionGuideId="sessions.newSession" />`
+ *      → 组件内 `{ 'data-guide-id': newSessionGuideId }`）—— 必须同时满足
+ *      「调用点把字面量传给了该共享组件的该 prop」与「组件内把该 prop 透传到
+ *      data-guide-id」，缺一不可（2026-12-30：修复 sessions.newSession /
+ *      sessions.list 两例基线失败，此前扫描只认字面量属性，误报缺失）。
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import * as ts from 'typescript';
 import { GUIDE_DEFINITIONS } from '../guideData';
 
 // vitest 的 root 就是 apps/desktop；用 cwd 而不是 import.meta.url
@@ -30,16 +37,75 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** 全部源码文本按文件切片保存，便于按「同一文件」做模板归属判断。 */
-const SOURCE_FILES = walk(SRC_ROOT).map((file) => ({
-  file: file.slice(SRC_ROOT.length),
-  text: readFileSync(file, 'utf8'),
-}));
+/** 源码文本 + AST（TSX 同时覆盖 .ts / .tsx）。 */
+const SOURCE_FILES = walk(SRC_ROOT).map((file) => {
+  const text = readFileSync(file, 'utf8');
+  return {
+    file: file.slice(SRC_ROOT.length),
+    text,
+    sf: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX),
+  };
+});
 
-/** 全部字面量 data-guide-id="..." */
+const componentNameOf = (file: string) => basename(file).replace(/\.tsx?$/, '');
+
+/**
+ * 透传锚点：共享组件内把某个 prop 直接写进 `{ 'data-guide-id': prop }`。
+ * 记录「组件名 → prop 名」，供调用点校验。
+ */
+const FORWARDERS: Array<{ component: string; prop: string }> = [];
+/** 全部字面量 data-guide-id="..."（只认真的 JSX 属性，注释不算）。 */
 const LITERAL_ANCHORS = new Set<string>();
-for (const { text } of SOURCE_FILES) {
-  for (const m of text.matchAll(/data-guide-id="([^"]+)"/g)) LITERAL_ANCHORS.add(m[1]);
+
+for (const { file, sf } of SOURCE_FILES) {
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxAttribute(node) && node.name.getText(sf) === 'data-guide-id') {
+      const init = node.initializer;
+      if (init && ts.isStringLiteral(init)) LITERAL_ANCHORS.add(init.text);
+    }
+    if (ts.isPropertyAssignment(node)) {
+      const key = node.name;
+      const isGuideKey =
+        (ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)) &&
+        key.text === 'data-guide-id';
+      if (isGuideKey && ts.isIdentifier(node.initializer)) {
+        FORWARDERS.push({
+          component: componentNameOf(file),
+          prop: node.initializer.text,
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+}
+
+/**
+ * 调用点透传的锚点：`<SessionListHeader newSessionGuideId="sessions.newSession" />`
+ * 必须传给对应的共享组件，且该组件内确实把该 prop 透传给 data-guide-id。
+ */
+const FORWARDED_ANCHORS = new Set<string>();
+for (const { sf } of SOURCE_FILES) {
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) {
+      const prop = node.name.getText(sf);
+      const forwarder = FORWARDERS.find((f) => f.prop === prop);
+      if (forwarder) {
+        const attrs = node.parent;
+        const opening =
+          attrs && (ts.isJsxOpeningElement(attrs.parent) || ts.isJsxSelfClosingElement(attrs.parent))
+            ? attrs.parent
+            : null;
+        const tag = opening ? opening.tagName.getText(sf) : '';
+        const init = node.initializer;
+        if (tag === forwarder.component && init && ts.isStringLiteral(init)) {
+          FORWARDED_ANCHORS.add(init.text);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
 }
 
 /**
@@ -73,6 +139,14 @@ function resolvesViaTemplate(anchor: string): boolean {
   });
 }
 
+function anchorExists(anchor: string): boolean {
+  return (
+    LITERAL_ANCHORS.has(anchor) ||
+    resolvesViaTemplate(anchor) ||
+    FORWARDED_ANCHORS.has(anchor)
+  );
+}
+
 const ALL_TARGETS = GUIDE_DEFINITIONS.flatMap((guide) =>
   (guide.steps ?? [])
     .filter((s) => s.target?.value)
@@ -84,13 +158,12 @@ describe('每个 tour 步骤的锚点在源码里都真实存在', () => {
   it('扫描确实抓到了锚点（量具自检）', () => {
     expect(SOURCE_FILES.length).toBeGreaterThan(50);
     expect(LITERAL_ANCHORS.size).toBeGreaterThan(10);
+    expect(FORWARDED_ANCHORS.size).toBeGreaterThan(0);
   });
 
   it.each(ALL_TARGETS)('$guide → $title → $anchor', ({ anchor }) => {
-    const ok =
-      LITERAL_ANCHORS.has(anchor) || resolvesViaTemplate(anchor);
     expect(
-      ok,
+      anchorExists(anchor),
       `锚点「${anchor}」在源码里找不到 —— tour 气泡会静默落到屏幕正中。请在对应组件上加 data-guide-id="${anchor}"。`,
     ).toBe(true);
   });
@@ -110,7 +183,7 @@ describe('每个 tour 步骤的锚点在源码里都真实存在', () => {
     ];
     for (const anchor of mustExist) {
       expect(
-        LITERAL_ANCHORS.has(anchor) || resolvesViaTemplate(anchor),
+        anchorExists(anchor),
         `新增锚点 ${anchor} 没有落到任何组件上`,
       ).toBe(true);
     }
