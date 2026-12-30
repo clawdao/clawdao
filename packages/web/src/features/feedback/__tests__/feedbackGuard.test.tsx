@@ -430,28 +430,32 @@ describe('G6 —— 渲染进程拿不到令牌明文', () => {
  * - **G16**：**错误只显示人话** —— 界面里不得出现 `[tauri/web]` / `{"error":…}` / `HTTP 4xx`
  *   这种「程序错误」串（用户原话：「直接显示错误消息就行了，不要把 json 数据都输出来吧」）。
  */
-describe('⭐ G14 —— 发现页分段顺序 = 创意 › 应用 › 反馈（箭头样式）', () => {
-  it('三段的 DOM 顺序就是 创意 → 应用 → 反馈', () => {
+describe('⭐ G14 —— 发现页分段顺序（plan 202 对齐 demo：创意 ｜ 反馈 ｜ 应用 胶囊页签）', () => {
+  it('三段的 DOM 顺序就是 创意 → 反馈 → 应用', () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     const segments = screen.getByTestId('discover-segments');
-    const labels = Array.from(segments.querySelectorAll('button')).map(node => node.textContent);
-    expect(labels).toEqual(['创意', '应用', '反馈']);
+    const keys = Array.from(segments.querySelectorAll('button')).map(node => node.getAttribute('data-segment'));
+    expect(keys).toEqual(['ideas', 'feedback', 'apps']);
+    const texts = Array.from(segments.querySelectorAll('button')).map(node => node.textContent || '');
+    expect(texts[0]).toContain('创意');
+    expect(texts[1]).toContain('反馈');
+    expect(texts[2]).toContain('应用');
   });
 
-  it('⭐ 段与段之间是**箭头**分隔（两个）', () => {
+  it('⭐ 胶囊页签不再用箭头分隔（旧箭头分隔符已移除）', () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     const segments = screen.getByTestId('discover-segments');
-    expect(segments.querySelectorAll('[data-testid="discover-segment-separator"]')).toHaveLength(2);
+    expect(segments.querySelectorAll('[data-testid="discover-segment-separator"]')).toHaveLength(0);
   });
 
-  it('切段仍然能切到反馈 / 创意工作台', () => {
+  it('切段仍然能切到反馈 / 创意工作台 / 应用卡片', () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-segment-feedback'));
     expect(screen.getByTestId('feedback-segment')).toBeTruthy();
     fireEvent.click(screen.getByTestId('discover-segment-ideas'));
     expect(screen.getByTestId('ideas-segment')).toBeTruthy();
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
-    expect(screen.getByTestId('market-view')).toBeTruthy();
+    expect(screen.getByTestId('discover-apps')).toBeTruthy();
   });
 });
 

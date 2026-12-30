@@ -105,7 +105,7 @@ describe('每个 tour 步骤的锚点在源码里都真实存在', () => {
       'capabilities.tabs', 'capabilities.tabStaff', 'capabilities.tabSkills',
       'capabilities.tabMcp', 'capabilities.tabMemory', 'capabilities.tabDreaming',
       'apps.create', 'apps.import', 'apps.cards',
-      'discover.market', 'discover.install', 'discover.note',
+      'discover.tabs', 'discover.apps', 'discover.note',
       'settings.nav', 'settings.model', 'settings.security',
     ];
     for (const anchor of mustExist) {

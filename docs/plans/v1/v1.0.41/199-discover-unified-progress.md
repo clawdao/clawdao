@@ -96,3 +96,4 @@
   - ABAB 变异（均转红后还原全绿）：M1 `SelectionPanel` 时间线段 id 改成 content（段顺序守卫红 1 例）；M2 `fetchIdeas` progress 映射改 null（G-199-5 红 1 例）；M3 `detailsOpen` 默认 true（G-199-4 红 3 例）；M4 文案回退「交给本机」（G-199-3 红 2 例）。
   - 回归：`npx vitest run src/features/feedback src/apps/project --globals` 19 文件 265 例全绿；`npx tsc --noEmit` 0 错；`node scripts/check-file-length.mjs` 新增/修改文件均未新增超硬阈值（既有 `FeedbackSegment.tsx` 889 行为基线超长，未改）。
   - 已知 / 待办：ddn-hub agent 详情路径（`issue_agent_detail` → `/api/v1/agent/issues/:no`）目前只回 `{ issue, context: { comments, similar, crash } }`，尚未下发 `progress/project/timeline`（061 W3 落在公开/作者详情）；客户端已按可选字段消费，缺失时走状态兜底文案，待服务端补齐后自动生效（不在 199 改 ddn-hub 接口）。W6 真机走查（投票→达标→认领执行→审批→上线）待环境。
+- 2026-12-30（补记）：页面版式未在 199 落地（199 只做数据同源 / 四段详情 / 文案统一），发现页页头、胶囊页签、创意/反馈双栏与应用卡片版式由 **plan 202** 承接并对齐 demo；本单 G-199-1 的旧版式断言（默认应用段 + iframe 市场）已按设计变更同步改到 plan 202。

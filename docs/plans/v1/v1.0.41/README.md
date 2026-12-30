@@ -15,7 +15,7 @@
 
 - 不做 1：不重写发现/任务/项目底层数据流与调度系统；不新建第二套任务队列或项目存储（计划/资产/成员以 ddn-hub 为准，客户端做投影与本地映射）。
 - 不做 2：不动与本次 Demo 无关的老板页、员工页、空间、能力、市场安装等模块。
-- 不做 3：不把「应用市场」iframe（发现 › 应用）改掉；只保留并对齐。
+- 不做 3：不删除「应用市场」入口（内嵌 iframe 已按 demo 从「发现 › 应用」移出，失败/空态与入口仍在「员工 › 预设库」`openDdnHubMarketplaceWindow`；发现 › 应用 改为已上架应用卡片，见 plan 202）。
 
 > 版本说明：`package.json` / 各 workspace `package.json` / `tauri.conf.json` 当前均为 `1.0.41`；本目录即 v1.0.41 唯一版本来源。ClawDao 内部档案编号已到 198（v1.0.41），本仓计划顺延为 199~201。
 > ⚠️ 本目录由 `clawdao-dev-skills` 的 `scaffold.mjs` 初始化；ClawDao `AGENTS.md` 保持原样（体积预算测试保护，未插入受管块）。
@@ -28,6 +28,7 @@
 | 199 | 主计划 | [发现统一：创意/应用/反馈与进度同步](199-discover-unified-progress.md) | 🟡 实施完成（真机待环境） |
 | 200 | 主计划 | [应用即项目：应用工作区与删除治理](200-apps-as-projects-workspace.md) | 🟡 实施完成（真机待环境） |
 | 201 | 主计划 | [任务中心重排：视图与类别正交](201-task-center-restructure.md) | 🟡 实施完成（真机待环境） |
+| 202 | 主计划 | [发现页版式对齐 demo（页签/双栏/应用卡片）](202-discover-layout-demo.md) | 🟡 实施完成（真机待环境） |
 <!-- PLAN-INDEX:END -->
 
 ## 2. 验收门槛

@@ -3,7 +3,7 @@
  *
  * | 守卫 | 断言 |
  * |---|---|
- * | G-199-1 | 发现页三段 = 创意 › 应用 › 反馈，且「应用」段仍渲染市场容器（不误删） |
+ * | G-199-1 | 发现页三段 = 创意 / 反馈 / 应用（plan 202 对齐 demo），默认创意，应用段为已上架应用卡片 |
  * | G-199-2 | 创意 / 反馈详情按统一四段顺序渲染（进度 → 详情 → 时间线 → 行动），时间线条数与数据一致 |
  * | G-199-3 | `packages/web/src` 非测试源码（剥注释）不含「交给本机」 |
  * | G-199-4 | 反馈左栏默认不再铺开四块运维面板；执行细节展开后能力仍在；主区认领/交给 ClawDao/处理仍在 |
@@ -179,25 +179,27 @@ beforeEach(() => {
 // G-199-1 · 三段保留 + 应用段仍渲染市场容器
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('G-199-1 —— 发现页三段 = 创意 › 应用 › 反馈（不误删应用段）', () => {
-  it('⭐⭐ 分段顺序正确且只有三段；应用段仍渲染市场容器', () => {
+describe('G-199-1 —— 发现页三段与默认段（plan 202 对齐 demo 版式）', () => {
+  it('⭐⭐ 分段顺序 创意 → 反馈 → 应用；默认创意；应用段为已上架应用卡片（不再内嵌市场 iframe）', async () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     const segments = screen.getByTestId('discover-segments');
-    const labels = Array.from(segments.querySelectorAll('button')).map(b => (b.textContent || '').trim());
-    expect(labels).toEqual(['创意', '应用', '反馈']);
-    // 默认在「应用」段 ⇒ 市场容器可见
-    expect(screen.getByTestId('market-view')).toBeTruthy();
+    const keys = Array.from(segments.querySelectorAll('button')).map(b => b.getAttribute('data-segment'));
+    expect(keys).toEqual(['ideas', 'feedback', 'apps']);
+    // 默认在「创意」段
+    await waitFor(() => expect(screen.getByTestId('ideas-segment')).toBeTruthy());
+    expect(screen.queryByTestId('market-view')).toBeNull();
 
     fireEvent.click(screen.getByTestId('discover-segment-feedback'));
-    expect(screen.getByTestId('feedback-segment')).toBeTruthy();
+    expect(screen.getByTestId('feedback-segment').getAttribute('data-layout')).toBe('discover');
 
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
-    expect(screen.getByTestId('market-view')).toBeTruthy();
+    expect(screen.getByTestId('discover-apps')).toBeTruthy();
 
-    // 源码守卫：应用段仍是 DdnHubMarketplaceView（iframe 市场），不是被替换掉的假页面
+    // 源码守卫：发现页不再内嵌市场 iframe；应用卡片走公开应用接口（内嵌市场入口仍在预设库）
     const src = sourceOf(join(WEB_SRC, 'apps', 'project', 'components', 'DiscoverTab.tsx'));
-    expect(src).toContain('DdnHubMarketplaceView');
-    expect(src).toContain('path="/marketplace"');
+    expect(src).not.toContain('DdnHubMarketplaceView');
+    expect(src).not.toContain('path="/marketplace"');
+    expect(src).toContain('fetchPublicApps');
   });
 });
 

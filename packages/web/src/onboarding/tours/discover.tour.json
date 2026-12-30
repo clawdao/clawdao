@@ -12,26 +12,26 @@
   "audience": {},
   "frequency": { "mode": "once", "cooldownHours": 0, "maxPerSession": 1 },
   "content": {
-    "title": "发现（应用市场）怎么用",
-    "body": "浏览并安装数字员工模板与项目。",
+    "title": "发现页怎么用",
+    "body": "创意、反馈、应用都在发现页：看想法推进到应用，也可以认领反馈或交给 ClawDao 执行。",
     "closeable": true
   },
   "steps": [
     {
-      "title": "应用市场",
-      "description": "这是内嵌的 DDN-Hub 市场页面。浏览数字员工模板与项目，安装后即可在本机使用。",
+      "title": "三段页签",
+      "description": "创意 → 反馈 → 应用：每段页签都带数量，点击即可切换。",
       "placement": "bottom",
-      "target": { "kind": "dataGuideId", "value": "discover.market" }
+      "target": { "kind": "dataGuideId", "value": "discover.tabs" }
     },
     {
-      "title": "在市场里完成安装",
-      "description": "浏览、查看详情、安装整套流程都在这个市场页面内部完成 —— 安装会落成一个本地项目，随后出现在「应用」页。",
+      "title": "已上架的应用",
+      "description": "切到「应用」页签，这里列出已经上线的应用，可以直接打开；每个应用对应一个项目。",
       "placement": "bottom",
-      "target": { "kind": "dataGuideId", "value": "discover.install" }
+      "target": { "kind": "dataGuideId", "value": "discover.apps" }
     },
     {
-      "title": "发现 → 应用 的闭环",
-      "description": "在市场里看 → 安装 → 回到「应用」打开并派活。这是数字员工上线最常见的一条路径。",
+      "title": "左列表 + 右详情",
+      "description": "创意与反馈都是左列表、右详情：点一行，内容在右侧常驻面板里展开；反馈的执行细节收在右上角。",
       "placement": "top",
       "target": { "kind": "dataGuideId", "value": "discover.note" }
     }

@@ -51,11 +51,12 @@ import { IDEA_STATUS_META } from '../constants';
 import type { FeedbackIdea } from '../types';
 import { DrawerShell } from './DrawerShell';
 import { Alert, EmptyState, SecondaryButton, Segmented, Tag } from './parts';
-import type { IdeaDetailAction } from './SelectionPanel';
+import { SelectionPanel, type IdeaDetailAction } from './SelectionPanel';
 
 export function IdeasSegment({
   onSelectIdea,
   onRegisterDetailAction,
+  onCountChange,
 }: {
   /**
    * ⭐ v1.0.34 / plan 117 —— 点创意标题时**在右栏「内容」页签**打开这条创意
@@ -67,6 +68,8 @@ export function IdeasSegment({
    *   复用本列表既有的认领抽屉（单一机制，不在详情里另写一套）。
    */
   onRegisterDetailAction?: (handler: (action: IdeaDetailAction, idea: FeedbackIdea) => void) => void;
+  /** ⭐ plan 202 —— 把创意条数回报给发现页页签（`创意 n`）。 */
+  onCountChange?: (count: number) => void;
 } = {}) {
   const dispatch = useDispatch<AppDispatch>();
   const reduxStore = useStore();
@@ -75,6 +78,8 @@ export function IdeasSegment({
   const [items, setItems] = useState<FeedbackIdea[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** ⭐ plan 202 —— 双栏右侧详情当前展示的创意（默认第一条）。 */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [claiming, setClaiming] = useState<FeedbackIdea | null>(null);
   const [plan, setPlan] = useState('');
@@ -135,8 +140,19 @@ export function IdeasSegment({
     return () => window.clearInterval(timer);
   }, [loggedIn, pollApplications]);
 
-  const voting = items.filter(item => item.status === 'voting').length;
-  const hit = items.filter(item => item.status === 'hit').length;
+  // ⭐ plan 202 —— 创意条数回报给页签计数
+  useEffect(() => {
+    if (!loading && !error) onCountChange?.(items.length);
+  }, [error, items.length, loading, onCountChange]);
+
+  // ⭐ plan 202 —— 双栏右侧详情：默认选中第一条；列表刷新后若选中项不在列表中则回退第一条
+  useEffect(() => {
+    if (items.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    setSelectedId(prev => (prev && items.some(item => item.id === prev) ? prev : items[0].id));
+  }, [items]);
 
   /** 每条创意对应的「我提交的申请」（列表按创建时间倒序，取最新一条）。 */
   const applicationByPostId = useMemo(() => {
@@ -376,24 +392,10 @@ export function IdeasSegment({
     }
   }, [approvedInput, dispatch, executing]);
 
+  const selectedIdea = rows.find(item => item.id === selectedId) ?? rows[0] ?? null;
+
   return (
-    <div className="p-4 space-y-3" data-testid="ideas-segment">
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-[17px] font-semibold text-claude-text">创意</h1>
-          <p className="text-[12px] text-claude-textSecondary mt-1 max-w-[96ch]">
-            大家提的想法。认领一条就会为你建一个项目，认领完就能开工。
-          </p>
-        </div>
-        <SecondaryButton onClick={load} testId="ideas-refresh">刷新</SecondaryButton>
-      </div>
-
-      <div className="flex gap-2.5 flex-wrap">
-        <Metric value={items.length} label="创意总数" />
-        <Metric value={voting} label="投票中" />
-        <Metric value={hit} label="已达标" />
-      </div>
-
+    <div className="px-5 py-4 space-y-3" data-testid="ideas-segment">
       {applicationError ? (
         <Alert tone="warn" title="暂未取到我的认领申请状态">{applicationError}</Alert>
       ) : null}
@@ -404,92 +406,131 @@ export function IdeasSegment({
         </Alert>
       ) : null}
 
-      <section className="rounded-lg border border-claude-border bg-claude-surface overflow-hidden">
-        <div className="px-3 py-2 border-b border-claude-border">
-          <h2 className="text-[13px] font-semibold text-claude-text">创意列表</h2>
+      {loading ? (
+        <div className="rounded-xl border border-claude-border bg-claude-surface p-8 text-center text-[12px] text-claude-textSecondary">
+          加载中：正在拉取创意…
         </div>
-
-        {loading ? (
-          <div className="p-6 text-center text-[12px] text-claude-textSecondary">加载中：正在拉取创意…</div>
-        ) : error ? (
-          <div className="p-4">
-            <Alert tone="error" title="创意列表加载失败">{error}</Alert>
-          </div>
-        ) : rows.length === 0 ? (
+      ) : error ? (
+        <Alert tone="error" title="创意列表加载失败">{error}</Alert>
+      ) : rows.length === 0 ? (
+        <div className="rounded-xl border border-claude-border bg-claude-surface overflow-hidden">
           <EmptyState title="暂时没有创意" hint="创意来自 ddn-hub 的公开内容接口，可能还没有内容。" />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[12.5px] border-collapse" data-testid="idea-table">
-              <thead>
-                <tr className="bg-claude-surfaceInset/60 text-claude-textTertiary text-[11.5px]">
-                  <th className="text-left font-medium px-3 py-2 min-w-[240px]">标题</th>
-                  <th className="text-left font-medium px-3 py-2 whitespace-nowrap">分类</th>
-                  <th className="text-left font-medium px-3 py-2 whitespace-nowrap">支持票数</th>
-                  <th className="text-left font-medium px-3 py-2 whitespace-nowrap">推进状态</th>
-                  <th className="text-left font-medium px-3 py-2 whitespace-nowrap">作者</th>
-                  <th className="text-right font-medium px-3 py-2 whitespace-nowrap">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(idea => {
-                  const meta = IDEA_STATUS_META[idea.status || 'voting'] || { label: idea.status || '—', tone: 'gray' };
-                  const mine = applicationOf(idea);
-                  const mineMeta = mine ? APPLICATION_STATUS_TAG[mine.status] : undefined;
-                  return (
-                    <tr key={idea.id} className="border-t border-claude-border/60 hover:bg-claude-surfaceHover">
-                      <td className="px-3 py-2">
-                        {onSelectIdea ? (
-                          <button
-                            type="button"
-                            onClick={() => onSelectIdea(idea)}
-                            title={idea.title}
-                            data-testid={`idea-open-${idea.id}`}
-                            className="block text-left max-w-[380px] truncate font-medium text-claude-text hover:text-claude-accent"
-                          >
-                            {idea.title}
-                          </button>
-                        ) : (
-                          <span className="block max-w-[380px] truncate font-medium text-claude-text" title={idea.title}>
-                            {idea.title}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2">
-                        <Tag tone="gray">{idea.category || '—'}</Tag>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-[11.5px] text-claude-textSecondary whitespace-nowrap">
-                        {idea.votes ?? 0} ▲
-                      </td>
-                      <td className="px-3 py-2">
-                        <Tag tone={meta.tone}>{meta.label}</Tag>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-[11.5px] text-claude-textSecondary whitespace-nowrap">
-                        {idea.author || '—'}
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="flex gap-1.5 justify-end items-center">
-                          {mineMeta ? (
-                            <Tag
-                              tone={mineMeta.tone}
-                              title={mine?.reviewRemark || undefined}
-                              testId={`idea-application-${idea.id}`}
-                            >
-                              {mineMeta.label}
-                            </Tag>
-                          ) : null}
-                          <SecondaryButton onClick={() => openClaim(idea)} testId={`idea-claim-${idea.id}`}>
-                            我来实现
-                          </SecondaryButton>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.06fr)_minmax(380px,0.94fr)] gap-3.5 items-start">
+          {/* 左列表：标题 + 分类 / 状态 / 作者 + 票数胶囊（对齐 demo） */}
+          <section
+            className="rounded-xl border border-claude-border bg-claude-surface overflow-hidden min-w-0"
+            data-testid="idea-table"
+          >
+            <div className="flex items-center justify-between px-3.5 py-2 border-b border-claude-border text-[11.5px] text-claude-textTertiary">
+              <span>创意列表</span>
+              <span>支持票数 / 推进状态</span>
+            </div>
+            {rows.map(idea => {
+              const meta = IDEA_STATUS_META[idea.status || 'voting'] || { label: idea.status || '—', tone: 'gray' };
+              const mine = applicationOf(idea);
+              const mineMeta = mine ? APPLICATION_STATUS_TAG[mine.status] : undefined;
+              const active = selectedIdea?.id === idea.id;
+              return (
+                <div
+                  key={idea.id}
+                  data-testid={`idea-row-${idea.id}`}
+                  data-selected={active ? 'true' : 'false'}
+                  onClick={() => {
+                    setSelectedId(idea.id);
+                    onSelectIdea?.(idea);
+                  }}
+                  className={`flex items-center gap-3 px-3.5 py-2.5 border-b border-claude-border/60 last:border-0 cursor-pointer transition-colors ${
+                    active ? 'bg-claude-accent/5' : 'hover:bg-claude-surfaceHover'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={event => {
+                        event.stopPropagation();
+                        setSelectedId(idea.id);
+                        onSelectIdea?.(idea);
+                      }}
+                      title={idea.title}
+                      data-testid={`idea-open-${idea.id}`}
+                      className="block max-w-full truncate text-left text-[13px] font-medium text-claude-text hover:text-claude-accent"
+                    >
+                      {idea.title}
+                    </button>
+                    <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[11px] text-claude-textTertiary">
+                      <Tag tone="gray">{idea.category || '—'}</Tag>
+                      <Tag tone={meta.tone}>{meta.label}</Tag>
+                      <span>{idea.author || '匿名'}</span>
+                      {mineMeta ? (
+                        <Tag
+                          tone={mineMeta.tone}
+                          title={mine?.reviewRemark || undefined}
+                          testId={`idea-application-${idea.id}`}
+                        >
+                          {mineMeta.label}
+                        </Tag>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={event => {
+                        event.stopPropagation();
+                        setSelectedId(idea.id);
+                        openClaim(idea);
+                      }}
+                      title="我来实现"
+                      aria-label="我来实现"
+                      data-testid={`idea-claim-${idea.id}`}
+                      className="h-6 w-6 inline-flex items-center justify-center rounded-md border border-claude-border bg-claude-surface text-claude-textSecondary hover:border-claude-accent hover:text-claude-accent"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="w-3 h-3"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 12h14M13 6l6 6-6 6" />
+                      </svg>
+                    </button>
+                    <span
+                      data-testid={`idea-votes-${idea.id}`}
+                      title={`${idea.votes ?? 0} 票支持`}
+                      className="h-6 inline-flex items-center gap-1 px-2 rounded-md border border-claude-border bg-claude-surface text-[11.5px] text-claude-textSecondary tabular-nums"
+                    >
+                      <span aria-hidden="true" className="text-[10px]">▲</span>
+                      <b className="font-semibold">{idea.votes ?? 0}</b>
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
+          {/* 右详情：常驻展示选中创意（四段详情由 SelectionPanel 统一渲染） */}
+          <aside
+            className="rounded-xl border border-claude-border bg-claude-surface overflow-hidden min-w-0 sticky top-2"
+            data-testid="idea-detail-pane"
+          >
+            {selectedIdea ? (
+              <SelectionPanel
+                selection={{ kind: 'idea', idea: selectedIdea }}
+                onIdeaAction={(_action, idea) => {
+                  setSelectedId(idea.id);
+                  openClaim(idea);
+                }}
+              />
+            ) : null}
+          </aside>
+        </div>
+      )}
 
       <DrawerShell
         open={Boolean(claiming)}
@@ -660,13 +701,4 @@ const ACTIVE_APPLICATION_STATUSES = [ 'pending', 'accepted', 'implemented' ];
 /** 平台已批准认领（服务端会同时给出 `projectUuid`）。 */
 function isClaimApproved(status: string): boolean {
   return status === 'accepted' || status === 'implemented';
-}
-
-function Metric({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="rounded-lg border border-claude-border bg-claude-surface px-3.5 py-2 shadow-subtle">
-      <div className="text-[17px] font-semibold text-claude-text tabular-nums">{value}</div>
-      <div className="text-[11px] text-claude-textSecondary mt-0.5">{label}</div>
-    </div>
-  );
 }

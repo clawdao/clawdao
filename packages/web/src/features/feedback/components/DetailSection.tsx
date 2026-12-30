@@ -28,15 +28,25 @@ const DEFAULT_TITLES: Record<DetailSectionId, string> = {
 export function DetailSection({
   id,
   title,
+  hint,
   children,
 }: {
   id: DetailSectionId;
   title?: string;
+  /** 段标题右侧的补充信息（如「12 / 50 票」「8 条」）。 */
+  hint?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section data-testid={`detail-section-${id}`} data-detail-section={id}>
-      <SectionTitle>{title || DEFAULT_TITLES[id]}</SectionTitle>
+      <div className="flex items-center justify-between gap-2">
+        <SectionTitle>{title || DEFAULT_TITLES[id]}</SectionTitle>
+        {hint ? (
+          <span data-testid={`detail-section-hint-${id}`} className="text-[11px] text-claude-textTertiary pb-1.5">
+            {hint}
+          </span>
+        ) : null}
+      </div>
       {children}
     </section>
   );

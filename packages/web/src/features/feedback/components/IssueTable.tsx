@@ -59,6 +59,13 @@ export interface IssueTableProps {
   localStates?: Record<string, LocalManagedState>;
   /** 作用域是「我的私有 issue」⇒ 隐藏认领相关列（私有单不需要认领）。 */
   privateScope?: boolean;
+  /**
+   * ⭐ plan 202 —— 布局：`table`（默认，既有宽表）或 `cards`（发现 › 反馈 双栏左列表的卡片行）。
+   * 两者共用同一套判据与测试锚点（单一机制）。
+   */
+  layout?: 'table' | 'cards';
+  /** 卡片布局下的当前选中行（高亮）。 */
+  selectedPublicNo?: string | null;
 }
 
 /** 门状态的短标签（**人话**，不出现字段名 / 端点 —— G8）。 */
@@ -104,6 +111,68 @@ function GatePill({
   );
 }
 
+/** 单行 issue 的派生展示事实（table / cards 两种布局共用，判据只有这一份）。 */
+function deriveIssueRowModel(
+  issue: FeedbackIssue,
+  ctx: {
+    leasedPublicNo?: string | null;
+    now: number;
+    daemon: DaemonFact | null;
+    localStates: Record<string, LocalManagedState>;
+  },
+) {
+  const statusMeta = ISSUE_STATUS_META[issue.status] || { label: issue.status, tone: 'gray' };
+  const typeMeta = ISSUE_TYPE_META[issue.type] || { label: issue.type, tone: 'gray' };
+  const leased = ctx.leasedPublicNo === issue.publicNo;
+  const gates = resolveIssueGates(issue);
+  const isPrivate = issue.visibility === 'private';
+  const mgEnabled = issue.autoManage?.mgEnabled === true || issue.srv === true;
+  const phase = resolveDispatchPhase({ autoManage: issue.autoManage, daemon: ctx.daemon });
+  const managedView = resolveManagedView({
+    autoManage: issue.autoManage,
+    daemon: ctx.daemon,
+    local: ctx.localStates[issue.publicNo] ?? null,
+    now: ctx.now,
+    outcome: issue.managedOutcome,
+  });
+  const managedTerminal = Boolean(issue.autoManage?.terminalAt || issue.managedHistory);
+  const canRehost =
+    managedTerminal
+    && (issue.managedOutcome?.state === 'failed' || issue.managedOutcome?.state === 'cancelled');
+  const hasManagedFact = mgEnabled || Boolean(ctx.localStates[issue.publicNo]);
+  const localRunning = ctx.localStates[issue.publicNo]?.status === 'running';
+  const hostClosed = issue.canHost === false;
+  const reasonText = hostClosed
+    ? '服务端判定：这条不能再托管'
+    : managedTerminal
+      ? canRehost
+        ? `${describeTerminalOutcomeDetail(issue.managedOutcome)}（可点「重新托管」开新一轮）`
+        : describeTerminalOutcomeDetail(issue.managedOutcome)
+      : mgEnabled
+        ? localRunning
+          ? '执行中 · 停止请中止对应员工会话'
+          : managedView.label
+        : gates.manage.verdict === 'no'
+          ? gates.manage.reason
+          : '作者或已认领者可托管';
+  return {
+    statusMeta,
+    typeMeta,
+    leased,
+    gates,
+    isPrivate,
+    mgEnabled,
+    phase,
+    managedView,
+    managedTerminal,
+    canRehost,
+    hasManagedFact,
+    localRunning,
+    hostClosed,
+    reasonText,
+  };
+}
+
 export function IssueTable({
   items,
   now,
@@ -115,7 +184,186 @@ export function IssueTable({
   daemon = null,
   localStates = {},
   privateScope = false,
+  layout = 'table',
+  selectedPublicNo = null,
 }: IssueTableProps) {
+  if (layout === 'cards') {
+    return (
+      <div className="divide-y divide-claude-border/60" data-testid="issue-table">
+        {items.map(issue => {
+          const m = deriveIssueRowModel(issue, { leasedPublicNo, now, daemon, localStates });
+          const { statusMeta, typeMeta, leased, gates, isPrivate, mgEnabled, phase, managedView, managedTerminal, canRehost, hasManagedFact, localRunning, hostClosed, reasonText } = m;
+          const selected = selectedPublicNo === issue.publicNo;
+          return (
+            <div
+              key={issue.publicNo}
+              data-testid={`issue-row-${issue.publicNo}`}
+              data-selected={selected ? 'true' : 'false'}
+              onClick={() => onSelectIssue(issue)}
+              className={`flex items-start gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
+                selected
+                  ? 'bg-claude-accent/5 shadow-[inset_2px_0_0_0_var(--claude-accent)]'
+                  : leased
+                    ? 'bg-claude-accent/5'
+                    : 'hover:bg-claude-surfaceHover'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-mono text-[11px] text-claude-accent shrink-0">{issue.publicNo}</span>
+                  <button
+                    type="button"
+                    onClick={event => {
+                      event.stopPropagation();
+                      onSelectIssue(issue);
+                    }}
+                    title={issue.title}
+                    data-testid={`issue-open-${issue.publicNo}`}
+                    className="min-w-0 text-left truncate text-[13px] font-medium text-claude-text hover:text-claude-accent"
+                  >
+                    {issue.title}
+                  </button>
+                  {isPrivate ? (
+                    <span
+                      data-testid={`issue-private-badge-${issue.publicNo}`}
+                      className="shrink-0 rounded bg-claude-purple/10 px-1 py-0.5 text-[10px] text-claude-purple whitespace-nowrap"
+                      title="同一条 issue，只是可见域是「只有你」"
+                    >
+                      私有
+                    </span>
+                  ) : null}
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[11px] text-claude-textTertiary">
+                  <Tag tone={typeMeta.tone}>{typeMeta.label}</Tag>
+                  <span className={PRIORITY_CLASS[issue.priority ?? 2] || PRIORITY_CLASS[2]}>
+                    P{issue.priority ?? 2}
+                  </span>
+                  <Tag tone={statusMeta.tone}>{statusMeta.label}</Tag>
+                  <span>{issue.votes ?? 0} 票 · {issue.comments ?? 0} 评论</span>
+                  <span>{formatRelativeTime(issue.updatedAt || issue.createdAt, now)}</span>
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[11px]">
+                  <GatePill
+                    testId={`gate-human-${issue.publicNo}`}
+                    label={isPrivate ? '不需认领' : '可认领'}
+                    verdict={gates.human.verdict}
+                    reason={isPrivate ? '私有 issue 天生是你的' : gates.human.reason}
+                    tone={gates.human.verdict === 'yes' ? 'green' : gates.human.verdict === 'no' ? 'amber' : 'gray'}
+                  />
+                  <GatePill
+                    testId={`gate-agent-${issue.publicNo}`}
+                    label="ClawDao 能接"
+                    verdict={gates.agent.verdict}
+                    reason={gates.agent.reason}
+                    tone={gates.agent.verdict === 'yes' ? 'green' : gates.agent.verdict === 'no' ? 'red' : 'gray'}
+                  />
+                  {hostClosed ? (
+                    <span data-testid={`manage-done-${issue.publicNo}`} className="text-[11px] text-claude-textSecondary">
+                      已完成
+                    </span>
+                  ) : managedTerminal ? (
+                    <span className="text-[11px] text-claude-textTertiary">只读回执</span>
+                  ) : onToggleManage ? (
+                    <label
+                      className="inline-flex items-center gap-1 cursor-pointer"
+                      onClick={event => {
+                        event.stopPropagation();
+                        if (gates.manage.verdict === 'no') event.preventDefault();
+                      }}
+                      title={
+                        gates.manage.verdict === 'no'
+                          ? gates.manage.reason
+                          : '托管 = 把这条交给这台电脑上的 ClawDao（服务端判据：作者或已认领者）'
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        checked={mgEnabled}
+                        disabled={gates.manage.verdict === 'no' || localRunning}
+                        onChange={event => onToggleManage(issue, event.target.checked)}
+                        data-testid={`manage-toggle-${issue.publicNo}`}
+                        className="shrink-0"
+                      />
+                      <span className="text-[11px] text-claude-textSecondary">
+                        {mgEnabled ? '已托管' : '交给 ClawDao'}
+                      </span>
+                    </label>
+                  ) : (
+                    <span className="text-[11px] text-claude-textTertiary">
+                      {mgEnabled ? '已托管' : '未托管'}
+                    </span>
+                  )}
+                  {phase !== 'idle' && !managedTerminal ? (
+                    <span
+                      data-testid={`dispatch-badge-${issue.publicNo}`}
+                      data-phase={phase}
+                      className="rounded bg-claude-blue/10 px-1.5 py-0.5 text-[10px] text-claude-blue whitespace-nowrap"
+                    >
+                      {DISPATCH_PHASE_BADGE[phase]}
+                    </span>
+                  ) : null}
+                  {hasManagedFact ? (
+                    <span
+                      data-testid={`managed-view-${issue.publicNo}`}
+                      data-managed-tone={managedView.tone}
+                      className="rounded bg-claude-surfaceInset px-1.5 py-0.5 text-[10px] text-claude-textSecondary whitespace-nowrap"
+                    >
+                      {managedView.badge}
+                    </span>
+                  ) : null}
+                </div>
+                <div
+                  data-testid={`manage-reason-${issue.publicNo}`}
+                  className={`mt-0.5 text-[10px] leading-tight ${
+                    gates.manage.verdict === 'no' ? 'text-claude-warning' : 'text-claude-textTertiary'
+                  }`}
+                >
+                  {reasonText}
+                </div>
+              </div>
+              <div
+                className="flex flex-col items-end gap-1 shrink-0"
+                onClick={event => event.stopPropagation()}
+              >
+                <SecondaryButton onClick={() => onSelectIssue(issue)} testId={`detail-${issue.publicNo}`}>
+                  详情
+                </SecondaryButton>
+                {privateScope || managedTerminal ? null : (
+                  <SecondaryButton
+                    disabled={gates.human.verdict !== 'yes'}
+                    title={
+                      gates.human.verdict === 'yes'
+                        ? '认领这条 issue'
+                        : gates.human.reason || '以服务端为准'
+                    }
+                    onClick={() => onClaim(issue.publicNo)}
+                    testId={`claim-${issue.publicNo}`}
+                  >
+                    认领
+                  </SecondaryButton>
+                )}
+                {managedTerminal ? null : (
+                  <SecondaryButton onClick={() => onHandle(issue)} testId={`handle-${issue.publicNo}`}>
+                    处理
+                  </SecondaryButton>
+                )}
+                {canRehost ? (
+                  <SecondaryButton
+                    onClick={() => onHandle(issue)}
+                    testId={`rehost-${issue.publicNo}`}
+                    title="上一轮以失败 / 取消结束 —— 重新写入托管池开新一轮：服务端会清掉旧终态，本机失败的行会重新排队执行"
+                  >
+                    重新托管
+                  </SecondaryButton>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-[12.5px] border-collapse" data-testid="issue-table">
@@ -137,47 +385,8 @@ export function IssueTable({
         </thead>
         <tbody>
           {items.map(issue => {
-            const statusMeta = ISSUE_STATUS_META[issue.status] || { label: issue.status, tone: 'gray' };
-            const typeMeta = ISSUE_TYPE_META[issue.type] || { label: issue.type, tone: 'gray' };
-            const leased = leasedPublicNo === issue.publicNo;
-            const gates = resolveIssueGates(issue);
-            const isPrivate = issue.visibility === 'private';
-            const mgEnabled = issue.autoManage?.mgEnabled === true || issue.srv === true;
-            const phase = resolveDispatchPhase({ autoManage: issue.autoManage, daemon });
-            // ⭐⭐ plan 175 —— 托管单的一句话（排期 / 等本机启动 / 执行中 / 完成 / 阻塞）。
-            const managedView = resolveManagedView({
-              autoManage: issue.autoManage,
-              daemon,
-              local: localStates[issue.publicNo] ?? null,
-              now,
-              outcome: issue.managedOutcome,
-            });
-            // ⭐⭐ plan 048：终态 / 历史行是**只读回执** —— 不再给「认领 / 处理 /
-            //   托管开关」，否则点下去只会重新触发一轮，用户看到的仍是旧结果。
-            const managedTerminal = Boolean(issue.autoManage?.terminalAt || issue.managedHistory);
-            // ⭐⭐ plan 183（用户批注②：「error 结束的……应该重新托管排队才对」）——
-            //   失败 / 取消的终态行**保留一个明确的再出口**：「重新托管」。
-            //   它走同一条 enableManaged(urgent) 链路 ⇒ 服务端（plan 048）清掉旧
-            //   terminalAt、刷新 managedAt ⇒ 本机编排器视作新一轮，failed 行复活排队。
-            //   ⚠️ `done` 行**不给**（跑完的单重跑没有意义，还可能重复回写）。
-            const canRehost =
-              managedTerminal
-              && (issue.managedOutcome?.state === 'failed' || issue.managedOutcome?.state === 'cancelled');
-            const hasManagedFact = mgEnabled || Boolean(localStates[issue.publicNo]);
-            // ⭐⭐ plan 047 §9 —— 本机执行中禁取消（停止走会话中止链路）。
-            const localRunning = localStates[issue.publicNo]?.status === 'running';
-            /**
-             * ⭐⭐ **本机还能不能托管这条** —— 只读服务端给的 `canHost`（**唯一判据**）。
-             *
-             * | `canHost` | 渲染 |
-             * |---|---|
-             * | `false` | **不渲染**托管复选框，改显示「已完成」（含「本机已勾选、随后被别的客户端完成」） |
-             * | `true` | 照旧渲染复选框 |
-             * | 缺失 / `null`（服务端还没发 / 旧数据） | **保持现状** |
-             *
-             * ⚠️ 客户端**不许**从 `status` / 时间戳 / 本机执行态自己推断第二套判据（单一机制）。
-             */
-            const hostClosed = issue.canHost === false;
+            const m = deriveIssueRowModel(issue, { leasedPublicNo, now, daemon, localStates });
+            const { statusMeta, typeMeta, leased, gates, isPrivate, mgEnabled, phase, managedView, managedTerminal, canRehost, hasManagedFact, localRunning, hostClosed, reasonText } = m;
 
             return (
               <tr
@@ -327,23 +536,7 @@ export function IssueTable({
                         gates.manage.verdict === 'no' ? 'text-claude-warning' : 'text-claude-textTertiary'
                       }`}
                     >
-                      {hostClosed
-                        ? // ⭐⭐ 不能托管 ⇒ 原因行不再说「作者或已认领者可托管」（那会骗人）。
-                          //   只如实转述服务端给的结论。
-                          '服务端判定：这条不能再托管'
-                        : managedTerminal
-                        ? // ⭐ plan 183（用户批注②）：原因行不带「已结束」前缀，只补细节；
-                          //   失败 / 取消行追加「重新托管」出口提示。
-                          (canRehost
-                            ? `${describeTerminalOutcomeDetail(issue.managedOutcome)}（可点「重新托管」开新一轮）`
-                            : describeTerminalOutcomeDetail(issue.managedOutcome))
-                        : mgEnabled
-                          ? localRunning
-                            ? '执行中 · 停止请中止对应员工会话'
-                            : managedView.label
-                        : gates.manage.verdict === 'no'
-                          ? gates.manage.reason
-                          : '作者或已认领者可托管'}
+                      {reasonText}
                     </span>
                   </div>
                 </td>

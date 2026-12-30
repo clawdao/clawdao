@@ -47,7 +47,6 @@ import { getClientId } from '../../../services/clientIdentity';
 import { IssueAuthRequiredError } from '../../../services/issues/issueClient';
 import { claimIssueForUser, claimNextIssue, fetchDeviceStatus, fetchIssueDetail } from '../agentApi';
 import { browseManagedIssues, browseMyIssues, browseQueue } from '../browseQueue';
-import { ISSUE_STATUS_META, STATUS_CHIP_ORDER } from '../constants';
 import { bindIssue, clearBoundIssue, getBoundIssue, subscribeBoundIssue } from '../sessionBinding';
 import type { FeedbackDeviceStatus, FeedbackIssue, WorkbenchScope } from '../types';
 import { useAutoPair } from '../useAutoPair';
@@ -63,29 +62,35 @@ import {
 } from '../manageClient';
 import { openIssueInBoss } from '../openInBoss';
 import { FeedbackSidePanel } from './FeedbackSidePanel';
+import { FeedbackDiscoverLayout } from './FeedbackDiscoverLayout';
+import { FeedbackFilterBar } from './FeedbackFilterBar';
+import { FeedbackRuntimeNotices } from './FeedbackRuntimeNotices';
+import { FeedbackWorkbenchLayout } from './FeedbackWorkbenchLayout';
 import { FeedbackWorkbench } from './FeedbackWorkbench';
-import { IssueDrawer } from './IssueDrawer';
-import { ManageScheduleModal } from './ManageScheduleModal';
-import { NewIssueModal } from './NewIssueModal';
-import { Alert, Segmented, SecondaryButton } from './parts';
+import { FeedbackSegmentOverlays } from './FeedbackSegmentOverlays';
+import { SecondaryButton } from './parts';
 
-/** 类型筛选（7 类 + 全部）。 */
-const TYPE_OPTIONS = [
-  { value: '', label: '全部类型' },
-  { value: 'feature', label: '需求' },
-  { value: 'crash', label: '崩溃' },
-  { value: 'bug', label: 'Bug' },
-  { value: 'question', label: '讨论' },
-  { value: 'feedback', label: '反馈' },
-  { value: 'security', label: '安全' },
-  { value: 'docs', label: '文档' },
-];
+/**
+ * 「让 ClawDao 自动领一条」的 hover 说明（plan 123 用户批注⑧：说明收进 title）。
+ * ⚠️ 保留在 `FeedbackSegment.tsx`（守卫 G40 指名检查本文件）。
+ */
+const POLL_CLAIM_TITLE =
+  '本机 ClawDao 会从公共池里自动领一条来修；你自己想处理某一条，就点那一行右侧的「认领」。';
 
 export function FeedbackSegment({
   onSelectIssue,
+  onCountChange,
+  layout = 'workbench',
 }: {
   /** 点列表行时**在右栏「内容」页签**打开（plan 117）；不传则退回抽屉。 */
   onSelectIssue?: (issue: FeedbackIssue) => void;
+  /** plan 202 —— 列表条数变化时回报（发现页页签计数用）。 */
+  onCountChange?: (count: number) => void;
+  /**
+   * plan 202 —— `workbench`（默认：左栏 + 工作台，兼容直接渲染场景）
+   * 或 `discover`（发现 › 反馈：左列表卡 + 右常驻详情 + 执行细节抽屉）。
+   */
+  layout?: 'workbench' | 'discover';
 } = {}) {
   // ── 作用域 ──────────────────────────────────────────────────────────
   const [scope, setScope] = useState<WorkbenchScope>('all');
@@ -127,6 +132,9 @@ export function FeedbackSegment({
   /** 托管排期弹窗（**勾选开关不直接托管** ⇒ 先弹窗，取消则复位）。 */
   const [manageTarget, setManageTarget] = useState<FeedbackIssue | null>(null);
   const [newIssueOpen, setNewIssueOpen] = useState(false);
+  /** plan 202 —— 发现双栏：当前选中的反馈（右栏常驻详情）；执行细节抽屉默认收起。 */
+  const [selectedNo, setSelectedNo] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const [now, setNow] = useState(Date.now());
   /**
@@ -272,6 +280,16 @@ export function FeedbackSegment({
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  // plan 202 —— 页签计数（加载完成后回报当前条数）。
+  useEffect(() => {
+    if (!loading) onCountChange?.(items.length);
+  }, [items.length, loading, onCountChange]);
+
+  // plan 202 —— 发现双栏默认选中第一条；列表变化（切作用域/刷新）时保持有效选中。
+  useEffect(() => {
+    setSelectedNo(prev => (prev && items.some(item => item.publicNo === prev) ? prev : items[0]?.publicNo ?? null));
+  }, [items]);
 
   // 登录即自动连接修复终端（plan 113）；连上后刷新状态与列表
   const { state: connection, error: connectionError, retry, reconnect, login } = useAutoPair(result => {
@@ -617,271 +635,155 @@ export function FeedbackSegment({
     [managed.daemon],
   );
 
-  return (
-    <div className="h-full w-full flex bg-claude-bg" data-testid="feedback-segment">
-      <FeedbackSidePanel
-        status={status}
-        connection={connection}
-        connectionError={connectionError}
-        onRetryConnection={retry}
-        onReconnect={reconnect}
-        onLogin={() => void login()}
-        onRefreshStatus={refreshStatus}
-        bound={bound}
-        onClearBound={clearBoundIssue}
-        onOpenSession={handleOpenInBoss}
-        localExecution={boundLocalExecution}
-        leaseRemainingMs={leaseRemainingMs}
-        leaseExpired={leaseExpired}
-      />
+  const sidePanel = (
+    <FeedbackSidePanel
+      status={status} connection={connection} connectionError={connectionError}
+      onRetryConnection={retry} onReconnect={reconnect} onLogin={() => void login()} onRefreshStatus={refreshStatus}
+      bound={bound} onClearBound={clearBoundIssue} onOpenSession={handleOpenInBoss} localExecution={boundLocalExecution}
+      leaseRemainingMs={leaseRemainingMs} leaseExpired={leaseExpired}
+    />
+  );
 
-      <div className="flex-1 min-w-0 flex flex-col overflow-y-auto">
-        <div className="px-4 py-3 space-y-2">
-          {/* 页头 */}
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <h1 className="text-[17px] font-semibold text-claude-text flex items-center gap-2">
-                Issue 工作台
-              </h1>
-              {/* ⭐ v1.0.35 / plan 123 —— 作用域切换（用户口径：**全部反馈 / 我的反馈**） */}
-              <div className="mt-2">
-                <Segmented
-                  testId="feedback-scope-switch"
-                  value={scope}
-                  onChange={next => setScope(next === 'mine' ? 'mine' : next === 'managed' ? 'managed' : 'all')}
-                  options={[
-                    { value: 'all', label: '全部反馈' },
-                    { value: 'mine', label: '我的反馈' },
-                    // ⭐⭐ plan 175 —— 「本机托管」：服务端**定向推给这台电脑**的托管单
-                    //   （网页端点的「修改托管 / 排期」就是这一路 ⇒ 用户批注②）。
-                    { value: 'managed', label: '本机托管' },
-                  ]}
-                />
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {/* ⭐ 两个动作**主体不同**，措辞必须分开（Lead 裁决 1）：
-                  「认领」= **人**认领（人侧端点）；这里 = **本机 ClawDao** 从公共池抢单。
-                  ⚠️ plan 123：说明文字**收进按钮的 hover**（用户批注 ⑧），
-                  不再在页面上挂一段解释性文字。 */}
-              {scope === 'all' ? (
-                <SecondaryButton
-                  onClick={() => void pollClaim()}
-                  testId="feedback-poll-claim"
-                  title={
-                    '本机 ClawDao 会从公共池里自动领一条来修；你自己想处理某一条，就点那一行右侧的「认领」。'
-                  }
-                >
-                  让 ClawDao 自动领一条
-                </SecondaryButton>
-              ) : null}
-              <SecondaryButton onClick={() => void loadList()} testId="feedback-refresh">
-                刷新
-              </SecondaryButton>
-            </div>
-          </div>
+  const runtimeNotices = (
+    <FeedbackRuntimeNotices daemonInfo={daemonInfo} registrationProblem={registrationProblem} connection={connection} onReconnect={reconnect} />
+  );
 
-          {/* ⭐ 本机执行器状态条（「立即执行」三态的事实来源） */}
-          <div
-            data-testid="feedback-daemon-status"
-            data-online={daemonInfo.online ? 'true' : 'false'}
-            className="flex items-center gap-2 rounded-lg border border-claude-border bg-claude-surface px-3 py-1.5 text-[11px] text-claude-textSecondary"
+  const filterBar = scope === 'all' ? (
+    <FeedbackFilterBar
+      type={type}
+      onTypeChange={setType}
+      statuses={statuses}
+      onToggleStatus={toggleStatus}
+      statusCounts={statusCounts}
+      keyword={keyword}
+      onKeywordChange={setKeyword}
+      queueView={queueView}
+      onQueueViewChange={setQueueView}
+      onReset={resetFilters}
+    />
+  ) : null;
+
+  const managedItems = items.filter(item => item.autoManage?.mgEnabled === true || item.srv === true);
+  const executeNowBar =
+    managedItems.length > 0 ? (
+      <div className="flex flex-wrap items-center gap-2" data-testid="feedback-execute-now">
+        <span className="text-[11px] text-claude-textSecondary">已托管的条目可以立即下发：</span>
+        {managedItems.slice(0, 5).map(item => (
+          <SecondaryButton
+            key={item.publicNo}
+            onClick={() => handleExecuteNow(item)}
+            testId={`execute-now-${item.publicNo}`}
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${daemonInfo.online ? 'bg-claude-accent' : 'bg-claude-textTertiary'}`} />
-            {daemonInfo.text}
-          </div>
-
-          {/* 工具栏（只在「全部」作用域有意义） */}
-          {scope === 'all' ? (
-            <section className="rounded-lg border border-claude-border bg-claude-surface">
-              <div className="px-3 py-2 flex flex-col gap-2 border-b border-claude-border">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11.5px] text-claude-textTertiary">类型</span>
-                  <select
-                    value={type}
-                    onChange={event => setType(event.target.value)}
-                    data-testid="feedback-filter-type"
-                    className="h-7 px-2 rounded-md border border-claude-border bg-claude-surface text-[12px] outline-none focus:border-claude-accent"
-                  >
-                    {TYPE_OPTIONS.map(option => (
-                      <option key={option.value || 'all'} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-[11.5px] text-claude-textTertiary ml-1">状态</span>
-                  <span className="flex gap-1.5 flex-wrap">
-                    {STATUS_CHIP_ORDER.map(value => {
-                      const meta = ISSUE_STATUS_META[value];
-                      const active = statuses.includes(value);
-                      return (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => toggleStatus(value)}
-                          aria-pressed={active}
-                          data-testid={`feedback-status-chip-${value}`}
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] inline-flex items-center gap-1 transition-colors ${
-                            active
-                              ? 'bg-claude-accent/10 border-claude-accent text-claude-accent font-medium'
-                              : 'border-claude-border bg-claude-surface text-claude-textSecondary hover:border-claude-accent'
-                          }`}
-                        >
-                          {meta.label}
-                          <span className="text-claude-textTertiary tabular-nums">{statusCounts[value] || 0}</span>
-                        </button>
-                      );
-                    })}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <input
-                    value={keyword}
-                    onChange={event => setKeyword(event.target.value)}
-                    placeholder="编号 / 标题"
-                    data-testid="feedback-filter-keyword"
-                    className="h-7 px-2 rounded-md border border-claude-border bg-claude-surface text-[12px] w-[200px] outline-none focus:border-claude-accent"
-                  />
-                  <Segmented
-                    testId="feedback-queue-view"
-                    value={queueView}
-                    onChange={next => setQueueView(next === 'claimable' ? 'claimable' : 'all')}
-                    options={[
-                      { value: 'all', label: '全部' },
-                      { value: 'claimable', label: '可领池' },
-                    ]}
-                  />
-                  <SecondaryButton onClick={resetFilters} testId="feedback-filter-reset">
-                    重置
-                  </SecondaryButton>
-                </div>
-              </div>
-            </section>
-          ) : null}
-
-          {/* ⭐⭐ 2026-12-09 —— 本机实例**注册**问题（终态 ⇒ 终态提示 + 重新连接出口）。
-              旧实现只禅一行黄字、且 sidecar 每 30s 重试一次 409（日志里 25,855 条）。
-              ⇒ 现在：`blocked`（instanceId 已绑别的账号）= 终态，明确提示 + 「重新连接」按钮；
-                      可恢复错误 = 告知已改为指数退避重试（不需用户动手）。 */}
-          {registrationProblem ? (
-            <div
-              data-testid="feedback-daemon-registration-error"
-              data-terminal={registrationProblem.terminal ? 'true' : 'false'}
-              className={`flex items-start gap-2 rounded-lg border px-3 py-1.5 text-[11px] ${
-                registrationProblem.terminal
-                  ? 'border-claude-error/40 bg-claude-error/10 text-claude-error'
-                  : 'border-claude-warning/40 bg-claude-warning/10 text-claude-warning'
-              }`}
-            >
-              <div className="flex-1 min-w-0">
-                <div>{registrationProblem.label}</div>
-                {registrationProblem.detail ? (
-                  <div
-                    data-testid="feedback-daemon-registration-detail"
-                    className="mt-0.5 text-claude-textSecondary break-all"
-                  >
-                    服务端原话：{registrationProblem.detail}
-                  </div>
-                ) : null}
-              </div>
-              {registrationProblem.terminal ? (
-                <SecondaryButton
-                  onClick={() => reconnect()}
-                  disabled={connection === 'connecting'}
-                  testId="feedback-instance-reconnect"
-                  title="用当前登录账号重新注册这台电脑：重新签发设备令牌；若本机仍属于旧账号，会自动换一个新的机器身份并重建本机执行器（旧账号上的托管不会迁移）"
-                >
-                  {connection === 'connecting' ? '正在重新连接…' : '重新连接'}
-                </SecondaryButton>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* 主体：作用域说明 + 统计卡（fbStats）+ 列表 */}
-          <FeedbackWorkbench
-            scope={scope}
-            items={items}
-            total={total}
-            loading={loading}
-            error={listError}
-            queueNotice={queueNotice}
-            listReady={listReady}
-            guest={guest}
-            now={now}
-            leasedPublicNo={lease?.publicNo || null}
-            daemon={managed.daemon}
-            localStates={localStates}
-            onSelectIssue={selectIssue}
-            onClaim={startClaim}
-            onHandle={handleIssue}
-            onToggleManage={handleToggleManage}
-            onNewIssue={() => setNewIssueOpen(true)}
-          />
-
-          {/* 「立即执行」入口（有托管中的条目才显示） */}
-          {items.some(item => item.autoManage?.mgEnabled === true || item.srv === true) ? (
-            <div className="flex flex-wrap items-center gap-2" data-testid="feedback-execute-now">
-              <span className="text-[11px] text-claude-textSecondary">已托管的条目可以立即下发：</span>
-              {items
-                .filter(item => item.autoManage?.mgEnabled === true || item.srv === true)
-                .slice(0, 5)
-                .map(item => (
-                  <SecondaryButton
-                    key={item.publicNo}
-                    onClick={() => handleExecuteNow(item)}
-                    testId={`execute-now-${item.publicNo}`}
-                  >
-                    立即执行 {item.publicNo}
-                  </SecondaryButton>
-                ))}
-            </div>
-          ) : null}
-
-          {!listReady ? (
-            <Alert tone="warn" title="服务端未就绪">
-              服务端还没有这一路数据时，这里如实显示为不可用 —— 不画假数据。
-            </Alert>
-          ) : null}
-        </div>
+            立即执行 {item.publicNo}
+          </SecondaryButton>
+        ))}
       </div>
+    ) : null;
 
-      {/* 弹层 */}
-      <IssueDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        issue={drawerIssue}
-        mode={drawerMode}
-        claimPending={claimPending}
-        claimError={claimError}
-        onBackToDetail={() => setDrawerMode('detail')}
-        onConfirmClaim={() => void confirmClaim()}
-        onHandle={() => {
-          if (drawerIssue) handleIssue(drawerIssue);
-        }}
-      />
+  const overlays = (
+    <FeedbackSegmentOverlays
+      drawerOpen={drawerOpen}
+      onCloseDrawer={() => setDrawerOpen(false)}
+      drawerIssue={drawerIssue}
+      drawerMode={drawerMode}
+      claimPending={claimPending}
+      claimError={claimError}
+      onBackToDetail={() => setDrawerMode('detail')}
+      onConfirmClaim={() => void confirmClaim()}
+      onDrawerHandle={() => { if (drawerIssue) handleIssue(drawerIssue); }}
+      manageTarget={manageTarget}
+      orgId={orgId}
+      instanceId={managed.instanceId}
+      instanceWarning={instanceWarning}
+      onCancelManage={() => setManageTarget(null)}
+      onConfirmManage={confirmManage}
+      newIssueOpen={newIssueOpen}
+      scope={scope}
+      onCloseNewIssue={() => setNewIssueOpen(false)}
+      onCreatedNewIssue={publicNo => { setNewIssueOpen(false); showAppToast(`${publicNo} 已创建`, 'info'); void loadList(); }}
+    />
+  );
 
-      <ManageScheduleModal
-        open={Boolean(manageTarget)}
-        publicNo={manageTarget?.publicNo ?? ''}
-        title={manageTarget?.title ?? ''}
-        orgId={orgId}
-        instanceId={managed.instanceId}
-        instanceWarning={instanceWarning}
-        onCancel={() => setManageTarget(null)}
-        onConfirm={confirmManage}
-      />
+  // ⭐ plan 202 —— 发现页双栏版式（左列表卡 + 右常驻详情 + 执行细节抽屉）
+  if (layout === 'discover') {
+    const selectedIssue = items.find(item => item.publicNo === selectedNo) ?? items[0] ?? null;
+    return (
+      <>
+        <FeedbackDiscoverLayout
+          scope={scope}
+          onScopeChange={setScope}
+          items={items}
+          total={total}
+          loading={loading}
+          error={listError}
+          queueNotice={queueNotice}
+          listReady={listReady}
+          guest={guest}
+          now={now}
+          leasedPublicNo={lease?.publicNo || null}
+          daemon={managed.daemon}
+          localStates={localStates}
+          selectedIssue={selectedIssue}
+          onSelectIssue={issue => {
+            setSelectedNo(issue.publicNo);
+            onSelectIssue?.(issue);
+          }}
+          onClaim={startClaim}
+          onHandle={handleIssue}
+          onToggleManage={handleToggleManage}
+          onNewIssue={() => setNewIssueOpen(true)}
+          onPollClaim={() => void pollClaim()}
+          onRefresh={() => void loadList()}
+          pollClaimTitle={POLL_CLAIM_TITLE}
+          detailsOpen={detailsOpen}
+          onToggleDetails={() => setDetailsOpen(open => !open)}
+          runtimeNotices={runtimeNotices}
+          filterBar={filterBar}
+          executeNow={executeNowBar}
+          sidePanel={detailsOpen ? sidePanel : null}
+        />
+        {overlays}
+      </>
+    );
+  }
 
-      <NewIssueModal
-        open={newIssueOpen}
-        defaultVisibility={scope === 'mine' ? 'private' : 'public'}
-        onClose={() => setNewIssueOpen(false)}
-        onCreated={publicNo => {
-          setNewIssueOpen(false);
-          showAppToast(`${publicNo} 已创建`, 'info');
-          void loadList();
-        }}
-      />
-    </div>
+  const workbench = (
+    <FeedbackWorkbench
+      scope={scope}
+      items={items}
+      total={total}
+      loading={loading}
+      error={listError}
+      queueNotice={queueNotice}
+      listReady={listReady}
+      guest={guest}
+      now={now}
+      leasedPublicNo={lease?.publicNo || null}
+      daemon={managed.daemon}
+      localStates={localStates}
+      onSelectIssue={selectIssue}
+      onClaim={startClaim}
+      onHandle={handleIssue}
+      onToggleManage={handleToggleManage}
+      onNewIssue={() => setNewIssueOpen(true)}
+    />
+  );
+
+  return (
+    <FeedbackWorkbenchLayout
+      scope={scope}
+      onScopeChange={setScope}
+      onPollClaim={() => void pollClaim()}
+      onRefresh={() => void loadList()}
+      pollClaimTitle={POLL_CLAIM_TITLE}
+      listReady={listReady}
+      sidePanel={sidePanel}
+      runtimeNotices={runtimeNotices}
+      filterBar={filterBar}
+      workbench={workbench}
+      executeNow={executeNowBar}
+      overlays={overlays}
+    />
   );
 }
 

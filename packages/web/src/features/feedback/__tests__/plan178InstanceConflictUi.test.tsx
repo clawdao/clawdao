@@ -130,15 +130,19 @@ describe('⭐ sidecar 事实必须被前端**收下**（不能像 plan 123 那�
 describe('⭐ 出口真的接上（源码守卫 · 先剥注释）', () => {
   const segmentPath = join(__dirname, '..', 'components', 'FeedbackSegment.tsx');
   const source = stripSourceComments(readFileSync(segmentPath, 'utf8'));
+  // ⭐ plan 202：注册提示条 UI 抽到 FeedbackRuntimeNotices（单一机制，工作台/发现双栏共用）
+  const noticesPath = join(__dirname, '..', 'components', 'FeedbackRuntimeNotices.tsx');
+  const noticesSource = stripSourceComments(readFileSync(noticesPath, 'utf8'));
 
   it('注册提示条用 describeInstanceRegistration（终态与可自愈分开）', () => {
     expect(source).toContain('describeInstanceRegistration');
-    expect(source).toContain('data-terminal');
+    expect(noticesSource).toContain('data-terminal');
   });
 
   it('终态分支渲染「重新连接」按钮并调用 reconnect()', () => {
-    expect(source).toContain('feedback-instance-reconnect');
-    // 终态分支里必须出现 `onClick={() => reconnect()}`
-    expect(source).toMatch(/registrationProblem\.terminal[\s\S]{0,600}reconnect\(\)/);
+    expect(noticesSource).toContain('feedback-instance-reconnect');
+    // 终态分支里必须出现 `onClick={onReconnect}`（由上层接上 reconnect）
+    expect(noticesSource).toMatch(/registrationProblem\.terminal[\s\S]{0,600}onReconnect/);
+    expect(source).toMatch(/onReconnect=\{reconnect\}/);
   });
 });

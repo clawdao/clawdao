@@ -239,14 +239,14 @@ describe('G34 —— 托管失败**透传服务端的人话**（用户批注②�
 
 describe('G35 —— 发现页**不默认**打开右侧栏（用户批注③）', () => {
   it('⭐⭐ 初始 `data-panel-open="false"` 且右栏不在 DOM 里', () => {
-    render(<DiscoverTab onInstall={() => {}} />);
+    renderWithStore(<DiscoverTab onInstall={() => {}} />);
     const toggle = screen.getByTestId('discover-panel-toggle');
     expect(toggle.getAttribute('data-panel-open')).toBe('false');
     expect(screen.queryByTestId('discover-side-panel')).toBeNull();
   });
 
   it('⭐ 点开关仍能展开（收起 ≠ 禁用）', () => {
-    render(<DiscoverTab onInstall={() => {}} />);
+    renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-panel-toggle'));
     expect(screen.getByTestId('discover-side-panel')).toBeTruthy();
     expect(screen.getByTestId('discover-panel-toggle').getAttribute('data-panel-open')).toBe('true');

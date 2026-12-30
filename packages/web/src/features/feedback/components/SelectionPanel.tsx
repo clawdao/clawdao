@@ -107,14 +107,32 @@ function IdeaContent({
 
   const stage = progress?.stage || null;
   const publicUrl = ideaPublicUrl({ postId: idea.id, slug: idea.slug, categorySlug: idea.categorySlug });
+  const stageHint = progress?.stageLabel || meta.label;
+  const votes = progress?.votes ?? idea.votes ?? 0;
+  const threshold = progress?.threshold ?? idea.threshold;
+  const delivered = Boolean(progress?.application?.online);
 
   return (
-    <div className="p-3 space-y-3" data-testid="selection-panel-idea">
+    <div className="p-4 space-y-3" data-testid="selection-panel-idea">
       <div>
-        <h2 className="text-[14px] font-semibold text-claude-text leading-snug">{idea.title}</h2>
+        <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
+          <Tag tone={meta.tone}>{stageHint}</Tag>
+          {idea.category ? <Tag tone="gray">{idea.category}</Tag> : null}
+          {delivered ? <Tag tone="green">已交付</Tag> : null}
+        </div>
+        <h2 className="text-[15px] font-semibold text-claude-text leading-snug">{idea.title}</h2>
+        <div className="text-[11px] text-claude-textTertiary mt-1 flex items-center gap-2 flex-wrap">
+          <span>创意 #{idea.id}</span>
+          <span>{idea.author || '匿名'}</span>
+          <span>{votes} 票支持</span>
+        </div>
       </div>
 
-      <DetailSection id="progress" title="达标进度">
+      <DetailSection
+        id="progress"
+        title="达标进度"
+        hint={threshold && threshold > 0 ? `${votes} / ${threshold} 票` : `${votes} 票`}
+      >
         {progressLoading && !progress ? (
           <div className="text-[11.5px] text-claude-textTertiary" data-testid="idea-progress-loading">
             正在读取进度…
@@ -127,19 +145,12 @@ function IdeaContent({
       </DetailSection>
 
       <DetailSection id="content" title="创意详情">
-        <div className="flex items-center gap-2 mb-2 flex-wrap">
-          <Tag tone={meta.tone}>{meta.label}</Tag>
-          {idea.category ? <Tag tone="gray">{idea.category}</Tag> : null}
-          <span className="text-[11.5px] text-claude-textTertiary">
-            {idea.votes ?? 0} 票 · {idea.author || '匿名'}
-          </span>
-        </div>
         <div className="rounded-md border border-claude-border bg-claude-surfaceInset/40 p-2.5 text-[12px] text-claude-textSecondary leading-relaxed whitespace-pre-wrap">
           {idea.summary || '（这条创意没有摘要）'}
         </div>
       </DetailSection>
 
-      <DetailSection id="timeline" title="时间线">
+      <DetailSection id="timeline" title="全流程时间线" hint={`${progress?.timeline?.length ?? 0} 条`}>
         <IdeaProgressTimeline events={progress?.timeline} />
       </DetailSection>
 
@@ -294,23 +305,21 @@ function IssueContent({
   const typeMeta = ISSUE_TYPE_META[issue.type] || { label: issue.type, tone: 'gray' };
 
   return (
-    <div className="p-3 space-y-3" data-testid="selection-panel-issue">
+    <div className="p-4 space-y-3" data-testid="selection-panel-issue">
       <div>
         <div className="flex items-center gap-2 mb-1.5 flex-wrap">
           <span className="font-mono text-[11.5px] text-claude-accent">{issue.publicNo}</span>
+          <Tag tone={statusMeta.tone}>{statusMeta.label}</Tag>
           <Tag tone={typeMeta.tone}>{typeMeta.label}</Tag>
           <span className={PRIORITY_CLASS[issue.priority ?? 2]}>{`P${issue.priority ?? 2}`}</span>
-          <Tag tone={statusMeta.tone}>{statusMeta.label}</Tag>
-          <span className="text-[11.5px] text-claude-textTertiary">
-            {issue.votes ?? 0} 票 · {issue.comments ?? 0} 评论
-          </span>
         </div>
-        <h2 className="text-[14px] font-semibold text-claude-text leading-snug">{issue.title}</h2>
-        {issue.updatedAt || issue.createdAt ? (
-          <div className="text-[11.5px] text-claude-textTertiary mt-1">
-            最近更新 {formatRelativeTime(issue.updatedAt || issue.createdAt, now)}
-          </div>
-        ) : null}
+        <h2 className="text-[15px] font-semibold text-claude-text leading-snug">{issue.title}</h2>
+        <div className="text-[11px] text-claude-textTertiary mt-1 flex items-center gap-2 flex-wrap">
+          {issue.updatedAt || issue.createdAt ? (
+            <span>最近更新 {formatRelativeTime(issue.updatedAt || issue.createdAt, now)}</span>
+          ) : null}
+          <span>{issue.votes ?? 0} 票 · {issue.comments ?? 0} 评论</span>
+        </div>
       </div>
 
       {error ? <Alert tone="error" title="读取详情失败">{error}</Alert> : null}
@@ -323,7 +332,7 @@ function IssueContent({
         />
       </DetailSection>
 
-      <DetailSection id="content" title="问题详情">
+      <DetailSection id="content" title="问题描述">
         <div className="rounded-md border border-claude-border bg-claude-surfaceInset/40 p-2.5 text-[12px] text-claude-textSecondary leading-relaxed whitespace-pre-wrap">
           {issue.bodyMd || '（无正文）'}
         </div>
@@ -387,13 +396,13 @@ function IssueContent({
         </div>
       </DetailSection>
 
-      <DetailSection id="timeline" title="处理时间线">
+      <DetailSection id="timeline" title="全流程时间线" hint={`${context?.timeline?.length ?? 0} 条`}>
         <IssueTimeline events={context?.timeline} />
       </DetailSection>
 
       <DetailSection id="action" title="行动">
         <div className="text-[11.5px] text-claude-textTertiary leading-relaxed" data-testid="issue-action-hint">
-          在左侧列表对这一条执行「认领」「交给 ClawDao 执行」或「验证」；执行细节收在反馈页左栏的「执行细节」里。
+          在左侧列表对这一条执行「认领」「交给 ClawDao 执行」或「验证」；执行细节收在右上角的「执行细节」里。
         </div>
       </DetailSection>
     </div>
