@@ -54,7 +54,6 @@ import {
   EMPLOYEE_CREATOR_SKILL_ID,
   handoffAiCreate,
 } from '../../../features/capabilities/aiCreateHandoff';
-import { navigateToPublish } from '../../../services/navigation';
 
 /** 每页条数（卡片视图 9 条 = 宽屏 3×3，避免每页太少把卡片拉得又大又空） */
 export const EMPLOYEE_TEMPLATE_PAGE_SIZE = 9;
@@ -206,15 +205,6 @@ export const EmployeeTemplateCards: React.FC = () => {
     setNotice({ kind: 'ok', text: `已导出 ${filtered.length} 个模板` });
   }, [filtered, topView]);
 
-  // ── 发布到市场（v1.0.41 / plan 204：统一发布页，源文件解析）──────────
-  const handlePublish = useCallback(() => {
-    if (filtered.length === 0) {
-      setNotice({ kind: 'err', text: '当前没有可发布的模板' });
-      return;
-    }
-    navigateToPublish({ kind: 'employee' });
-  }, [filtered.length]);
-
   // ── 隐藏（删除）──────────────────────────────────────────────────
   const handleDelete = useCallback(async () => {
     if (!deleteConfirmId) return;
@@ -268,13 +258,6 @@ export const EmployeeTemplateCards: React.FC = () => {
           >
             <ArrowUpTrayIcon className="w-3.5 h-3.5" />
             导出
-          </button>
-          <button
-            type="button"
-            onClick={handlePublish}
-            className="flex items-center gap-1 px-2.5 py-1.5 bg-claude-surfaceInset border border-claude-border rounded-lg text-xs text-claude-text hover:bg-claude-surfaceMuted transition-colors"
-          >
-            发布到市场
           </button>
           <button
             type="button"

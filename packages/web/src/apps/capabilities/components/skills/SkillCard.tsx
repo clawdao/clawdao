@@ -8,6 +8,7 @@
 import React from 'react';
 import { PencilSquareIcon, TrashIcon, WrenchIcon } from '@heroicons/react/24/outline';
 import type { Skill } from '../../../../services/skills/skills';
+import { isUserCreatedSkill } from './SkillRow';
 
 export interface SkillCardProps {
   skill: Skill;
@@ -22,7 +23,7 @@ export const SkillCard: React.FC<SkillCardProps> = ({
   onEdit,
   onDelete,
 }) => {
-  const isUser = !skill.isOfficial && !skill.isBuiltIn;
+  const isUser = isUserCreatedSkill(skill);
 
   return (
     <div

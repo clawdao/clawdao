@@ -200,7 +200,7 @@ export const MarketplacePublishModal: React.FC<MarketplacePublishModalProps> = (
 
         <div className="flex-1 min-h-0 relative">
           <DdnHubMarketplaceView
-            path="/user/marketplace/publish"
+            path="/user/marketplace/publish/new"
             className="absolute inset-0"
             frameRef={iframeRef}
             onFrameLoad={() => setIframeReady(true)}

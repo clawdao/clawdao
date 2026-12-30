@@ -165,10 +165,10 @@ describe('McpPage —— Tab 化 + 置顶默认卡片 + 分页（plan 162 D3/D4�
     expect(ids).not.toContain('s2'); // s2 是未启用
   });
 
-  it('⑦ ⭐ 「去发布」是常驻卡片，不占 Tab 位（plan 162 D1）', async () => {
+  it('⑦ ⭐ 不单独占 Tab 位，也不再挂底部常驻发布卡片（统一走能力页顶部「去发布」）', async () => {
     await renderPage();
     fireEvent.click(within(screen.getByTestId('mcp-top-tabs')).getByRole('tab', { name: /我的 MCP/ }));
-    expect(screen.getByTestId('mcp-publish-card')).toBeTruthy();
+    expect(screen.queryByTestId('mcp-publish-card')).toBeNull();
     const tabs = screen.getByTestId('mcp-top-tabs');
     expect(within(tabs).queryByRole('tab', { name: /发布/ })).toBeNull();
   });

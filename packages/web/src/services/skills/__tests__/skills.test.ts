@@ -195,6 +195,34 @@ describe('SkillService.installUserSkill / updateUserSkill / removeUserSkill', ()
   });
 });
 
+describe('SkillService.getUserSkillContent（E3 回归）', () => {
+  it('returns null and never invokes read_user_skill for a non-user skill', async () => {
+    invokeMock.mockResolvedValueOnce([]); // init listAll
+    const svc = await freshSkillService();
+    await svc.init();
+    invokeMock.mockClear();
+
+    const content = await svc.getUserSkillContent('clawdao/skills@algorithmic-art');
+    expect(content).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it('marks user-installed skills with isUserCreated and returns their content', async () => {
+    const file = {
+      id: 'my-skill',
+      path: '/x/my-skill/SKILL.md',
+      modifiedAt: '2026-06-13T00:00:00.000+08:00',
+      size: 12,
+      content: '---\nname: my-skill\n---\nbody',
+    };
+    invokeMock.mockResolvedValueOnce([file]); // init listAll
+    const svc = await freshSkillService();
+    await svc.init();
+    expect(svc.getSkillById('my-skill')?.isUserCreated).toBe(true);
+    expect(await svc.getUserSkillContent('my-skill')).toBe(file.content);
+  });
+});
+
 describe('SkillService.getSkillMap', () => {
   // ⚠️ v1.0.33 / plan 074 W2：`buildSkillCatalog()` 已删除（完整目录 48,205
   // 字符 = 每轮白送 ~12,000 token，且无生产调用方）⇒ 技能目录现在只走

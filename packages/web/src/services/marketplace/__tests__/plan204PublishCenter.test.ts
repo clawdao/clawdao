@@ -509,13 +509,16 @@ describe('G-204-9 旧发布入口清理：删掉的不得回来（源码守卫�
     expect(navigation).toMatch(/clawdao-navigate-publish/);
   });
 
-  it('SkillsTab / McpPage 的发布卡片改为跳统一发布页（kind 预选）', () => {
-    expect(readSrc('src/apps/capabilities/components/SkillsTab.tsx')).toMatch(
-      /navigateToPublish\(\{\s*kind:\s*'skill'\s*\}\)/,
-    );
-    expect(readSrc('src/features/mcp/components/McpPage.tsx')).toMatch(
-      /navigateToPublish\(\{\s*kind:\s*'mcp'\s*\}\)/,
-    );
+  it('技能 / MCP / 员工页底部不再散落常驻发布卡片，统一入口在能力页顶部「去发布」', () => {
+    expect(readSrc('src/apps/capabilities/components/SkillsTab.tsx')).not.toMatch(/PublishToMarketCard/);
+    expect(readSrc('src/features/mcp/components/McpPage.tsx')).not.toMatch(/PublishToMarketCard/);
+    expect(readSrc('src/features/employee-tab/components/EmployeeTemplateCards.tsx')).not.toMatch(/PublishToMarketCard/);
+    expect(readSrc('src/apps/capabilities/capabilities-page.tsx')).toMatch(/capabilities-publish-btn/);
+  });
+
+  it('组织模板 iframe 走隐藏的 publish/new 表单路由（不被 publish → publish-upload 跳转截走）', () => {
+    const modal = readSrc('src/components/Marketplace/MarketplacePublishModal.tsx');
+    expect(modal).toMatch(/path="\/user\/marketplace\/publish\/new"/);
   });
 
   it('AI 面板随选中项切换清空补丁（防上一个条目的 unsolved 串台到当前项）', () => {

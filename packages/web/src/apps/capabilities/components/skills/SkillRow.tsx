@@ -30,7 +30,7 @@ export const SkillRow: React.FC<SkillRowProps> = ({
   actions,
   onAction,
 }) => {
-  const isUser = !skill.isOfficial && !skill.isBuiltIn;
+  const isUser = isUserCreatedSkill(skill);
 
   return (
     <div
@@ -145,9 +145,16 @@ export const SkillRow: React.FC<SkillRowProps> = ({
   );
 };
 
-/** 「我创建的」判定 —— 用户自建 / 导入（`~/.clawdao/skills/`）的技能。 */
+/**
+ * 「我创建的」判定 —— 用户自建 / 导入（`~/.clawdao/skills/`）的技能。
+ *
+ * ⭐ 不能拿 `!isOfficial && !isBuiltIn` 推断：`src/skills/` 扫描出的 97 条
+ *   仓库自带技能同样是双 false，且 id 带 `clawdao/skills@` 命名空间 ⇒
+ *   会被误送进 `read_user_skill` 触发 400。
+ *   唯一真值是 `skillService.mergeUserSkills` 打上的 `isUserCreated`。
+ */
 export function isUserCreatedSkill(skill: Skill): boolean {
-  return !skill.isOfficial && !skill.isBuiltIn;
+  return skill.isUserCreated === true;
 }
 
 /** 供别处复用的「已安装」判定。 */

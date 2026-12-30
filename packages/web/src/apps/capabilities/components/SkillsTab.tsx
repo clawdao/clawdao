@@ -32,8 +32,6 @@ import { SkillCard } from './skills/SkillCard';
 import { CapabilityTabs } from '../../../components/common/CapabilityTabs';
 import { ViewModeToggle, type ViewMode } from '../../../components/common/ViewModeToggle';
 import { ListPagination, pageCountOf } from '../../../components/common/ListPagination';
-import { PublishToMarketCard } from '../../../components/Marketplace/PublishToMarketCard';
-import { navigateToPublish } from '../../../services/navigation';
 import {
   SKILL_CREATE_PROMPT,
   SKILL_CREATOR_SKILL_ID,
@@ -401,24 +399,6 @@ export const SkillsTab: React.FC = () => {
               {renderList(filteredInstalled, 'installed', { withToggle: true })}
             </div>
           )}
-
-          {/* ⭐ 「去发布」：常驻卡片（D1 —— 不做成第三个 Tab） */}
-          <PublishToMarketCard
-            testId="skill-publish-card"
-            description="把你写的技能发布到「发现」市场，别人一键安装即用。"
-            actionLabel="发布我的技能"
-            onPublish={() => navigateToPublish({ kind: 'skill' })}
-            checklist={[
-              '名称与一句话描述 —— 决定别人搜不搜得到',
-              'SKILL.md 正文 —— 随发布一起给到安装方',
-              '权限清单逐项声明（安装方会再确认一次）',
-              '审核：草稿 → AI 审计 → 提审',
-            ]}
-            aside={{
-              title: '发布后的收益',
-              text: '安装量 / 评分 / 收藏会回到你的技能页；可设免费或付费。',
-            }}
-          />
         </div>
       )}
 

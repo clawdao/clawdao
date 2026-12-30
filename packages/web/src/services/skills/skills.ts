@@ -22,6 +22,14 @@ export interface Skill {
   enabled: boolean;
   isOfficial: boolean;
   isBuiltIn: boolean;
+  /**
+   * ⭐ 唯一真值：是否来自磁盘 `~/.clawdao/skills/`（用户自建 / 导入）。
+   *
+   * `src/skills/` 下扫描出的仓库自带技能**也可能** `isOfficial:false && isBuiltIn:false`
+   * （97 条，id 形如 `clawdao/skills@algorithmic-art`），绝不能据此把它们当成
+   * 「我创建的」并送去 `read_user_skill`（sidecar 的 id 校验只允许 `[a-z0-9_-]`）。
+   */
+  isUserCreated?: boolean;
   updatedAt: number;
   prompt?: string;
   skillPath?: string;
@@ -465,6 +473,7 @@ class SkillService {
         enabled: savedEnabled?.[file.id] ?? true,
         isOfficial: false,
         isBuiltIn: false,
+        isUserCreated: true,
         updatedAt: Date.parse(file.modifiedAt) || Date.now(),
         category: 'user-installed',
         tags: ['user'],
@@ -571,6 +580,9 @@ class SkillService {
    * Returns null if it is not a user-installed skill.
    */
   async getUserSkillContent(id: string): Promise<string | null> {
+    // ⭐ 非用户技能直接返回 null：它的 id 可能是 `clawdao/skills@xxx` 这种
+    //   命名空间形态，发给 `read_user_skill` 会被 sidecar 的 `[a-z0-9_-]` 安全边界拒绝（HTTP 400）。
+    if (!this.isUserSkill(id)) return null;
     const cached = this.userSkills.get(id);
     if (cached) return cached.content;
     const file = await userSkillService.read(id);

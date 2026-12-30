@@ -36,12 +36,6 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
 }));
 
-// ⭐ plan 204：旧发布弹窗已删，发布入口统一跳独立发布页 —— 用 spy 钉住跳转参数
-const navigateToPublishMock = vi.fn();
-vi.mock('../../../../services/navigation', () => ({
-  navigateToPublish: (...args: unknown[]) => navigateToPublishMock(...(args as [])),
-}));
-
 vi.mock('../SkillEditorModal', () => ({
   __esModule: true,
   default: () => null,
@@ -165,10 +159,10 @@ describe('SkillsTab —— 两段式 Tab 与集合口径（plan 162 D2）', () =
     expect(rowNames()).toEqual(['official-a', 'built-in-c', 'mine-d']);
   });
 
-  it('⑤ ⭐ 「去发布」是常驻卡片，不占 Tab 位（plan 162 D1）', async () => {
+  it('⑤ ⭐ 发布不占 Tab 位，也不挂底部常驻卡片（统一入口在能力页顶部「去发布」）', async () => {
     await renderTab();
     fireEvent.click(within(screen.getByTestId('skill-top-tabs')).getByRole('tab', { name: /我的技能/ }));
-    expect(screen.getByTestId('skill-publish-card')).toBeTruthy();
+    expect(screen.queryByTestId('skill-publish-card')).toBeNull();
     // 一级 Tab 里没有第三个「去发布」Tab
     const tabs = screen.getByTestId('skill-top-tabs');
     expect(within(tabs).queryByRole('tab', { name: /发布/ })).toBeNull();
@@ -277,12 +271,9 @@ describe('SkillsTab —— 两段式 Tab 与集合口径（plan 162 D2）', () =
       fireEvent.click(within(screen.getByTestId('skill-mine-tabs')).getByRole('tab', { name: /我创建的/ }));
       expect(rowNames()).toEqual(['mine-d', 'mine-e']);
 
-      fireEvent.click(
-        within(screen.getByTestId('skill-publish-card')).getByRole('button', { name: /发布我的技能/ }),
-      );
-      // ⭐ plan 204：不再弹旧对话框（SkillPublishDialog 已删），统一跳 /publish 独立发布页
-      expect(navigateToPublishMock).toHaveBeenCalledWith({ kind: 'skill' });
-      // 旧弹窗的「预取内容」步骤也没有了 —— 任何技能都不应在跳转前被读正文
+      // 技能页底部不再挂常驻发布卡片（统一入口在能力页顶部「去发布」）
+      expect(screen.queryByTestId('skill-publish-card')).toBeNull();
+      // 列表筛选本身不应预取任何技能正文（避免命名空间 id 触发 read_user_skill 400）
       expect(skillService.getUserSkillContent).not.toHaveBeenCalled();
     } finally {
       SKILLS.pop();
