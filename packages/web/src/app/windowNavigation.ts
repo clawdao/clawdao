@@ -34,6 +34,7 @@
 import type { ViewType } from './types';
 // ⭐ v1.0.38 —— 事件名的真值在 services 侧（发方）；这里只注册监听（依赖方向 app → services）。
 import { NAVIGATE_TO_SESSIONS_EVENT } from '../services/space/spaceAiDispatch';
+import { NAVIGATE_TO_PUBLISH_EVENT } from '../services/navigation';
 
 export interface WindowNavigationOptions {
   /** 切主视图（`activeView` 是 App 壳层的本地 state，只有这里能切）。 */
@@ -67,6 +68,8 @@ export function registerWindowNavigation(options: WindowNavigationOptions): () =
   // ⭐ v1.0.38 —— 整理面板点「AI 整理 / 深度整理」后跳到「员工」Tab
   //   （真机：只写输入框不切视图 ⇒ 用户以为「点了没反应」）。
   const navigateToSessions = () => setActiveView('sessions');
+  // ⭐ v1.0.41 / plan 204 —— 「去发布」独立页面（`/publish`），带可选预选目标。
+  const navigateToPublishPage = () => setActiveView('publish');
 
   window.addEventListener('navigate-to-employees', onNavigateToEmployees);
   window.addEventListener('clawdao-open-app', onOpenApp);
@@ -74,6 +77,7 @@ export function registerWindowNavigation(options: WindowNavigationOptions): () =
   window.addEventListener('clawdao-open-browser', openBrowser);
   window.addEventListener('clawdao-navigate-stage', navigateToStage);
   window.addEventListener(NAVIGATE_TO_SESSIONS_EVENT, navigateToSessions);
+  window.addEventListener(NAVIGATE_TO_PUBLISH_EVENT, navigateToPublishPage);
 
   return () => {
     window.removeEventListener('navigate-to-employees', onNavigateToEmployees);
@@ -82,5 +86,6 @@ export function registerWindowNavigation(options: WindowNavigationOptions): () =
     window.removeEventListener('clawdao-open-browser', openBrowser);
     window.removeEventListener('clawdao-navigate-stage', navigateToStage);
     window.removeEventListener(NAVIGATE_TO_SESSIONS_EVENT, navigateToSessions);
+    window.removeEventListener(NAVIGATE_TO_PUBLISH_EVENT, navigateToPublishPage);
   };
 }

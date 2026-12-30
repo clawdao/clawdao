@@ -19,6 +19,7 @@ import { DreamingTab } from './components/DreamingTab';
 import { MemoryTab } from '../knowledge/components/MemoryTab/index.js';
 import { EmployeeTemplateCards } from '../../features/employee-tab/components/EmployeeTemplateCards';
 import GuideHelpButton from '../../components/onboarding/GuideHelpButton';
+import { navigateToPublish } from '../../services/navigation';
 // ⭐ v1.0.37 / plan 157 —— 本页的右键菜单（基础项由宿主自动追加）。
 import { usePageContextMenu } from '../../features/contextMenu/usePageContextMenu';
 import { writeClipboard } from '../../features/contextMenu/editOps';
@@ -104,7 +105,16 @@ const CapabilitiesPage: React.FC = () => {
       {/* Right Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* v1.0.32 — 页签引导入口。走 window bus → OnboardingGuideHost。 */}
-        <div className="flex justify-end px-3 py-1.5 border-b border-claude-border">
+        {/* ⭐ v1.0.41 / plan 204 —— 能力页顶部动作区：「去发布」唯一入口（跳到独立发布页 /publish） */}
+        <div className="flex items-center justify-end gap-2 px-3 py-1.5 border-b border-claude-border">
+          <button
+            type="button"
+            data-testid="capabilities-publish-btn"
+            onClick={() => navigateToPublish()}
+            className="px-3 py-1.5 rounded-lg bg-claude-accent text-white text-xs font-medium hover:bg-claude-accent/90 transition-colors"
+          >
+            去发布
+          </button>
           <GuideHelpButton featureKey="capabilities" />
         </div>
         {/* Tab Content */}

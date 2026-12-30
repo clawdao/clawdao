@@ -29,13 +29,11 @@ import SkillEditorModal from './SkillEditorModal';
 import InstallSkillModal from './InstallSkillModal';
 import { SkillRow, isUserCreatedSkill } from './skills/SkillRow';
 import { SkillCard } from './skills/SkillCard';
-import { SkillPublishDialog } from './skills/SkillPublishDialog';
 import { CapabilityTabs } from '../../../components/common/CapabilityTabs';
 import { ViewModeToggle, type ViewMode } from '../../../components/common/ViewModeToggle';
 import { ListPagination, pageCountOf } from '../../../components/common/ListPagination';
 import { PublishToMarketCard } from '../../../components/Marketplace/PublishToMarketCard';
-import MarketplacePublishModal from '../../../components/Marketplace/MarketplacePublishModal';
-import type { MarketplaceSnapshot } from '../../../services/marketplace/marketplaceTransfer';
+import { navigateToPublish } from '../../../services/navigation';
 import {
   SKILL_CREATE_PROMPT,
   SKILL_CREATOR_SKILL_ID,
@@ -79,9 +77,6 @@ export const SkillsTab: React.FC = () => {
   const [topView, setTopView] = useState<TopView>('all');
   const [mineView, setMineView] = useState<MineView>('created');
   const [pages, setPages] = useState<Record<string, number>>({ all: 1, created: 1, installed: 1 });
-
-  const [publishPickerOpen, setPublishPickerOpen] = useState(false);
-  const [publishSnapshot, setPublishSnapshot] = useState<MarketplaceSnapshot | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -410,9 +405,9 @@ export const SkillsTab: React.FC = () => {
           {/* ⭐ 「去发布」：常驻卡片（D1 —— 不做成第三个 Tab） */}
           <PublishToMarketCard
             testId="skill-publish-card"
-            description="把你写的技能发布到「发现」市场，别人一键安装即用；安装落在 ~/.clawdao/skills/<id>/SKILL.md。"
+            description="把你写的技能发布到「发现」市场，别人一键安装即用。"
             actionLabel="发布我的技能"
-            onPublish={() => setPublishPickerOpen(true)}
+            onPublish={() => navigateToPublish({ kind: 'skill' })}
             checklist={[
               '名称与一句话描述 —— 决定别人搜不搜得到',
               'SKILL.md 正文 —— 随发布一起给到安装方',
@@ -421,28 +416,11 @@ export const SkillsTab: React.FC = () => {
             ]}
             aside={{
               title: '发布后的收益',
-              text: '安装量 / 评分 / 收藏会回到你的技能页；可设免费或付费（由平台收款）。',
+              text: '安装量 / 评分 / 收藏会回到你的技能页；可设免费或付费。',
             }}
           />
         </div>
       )}
-
-      {/* 「发布我的技能」：先选条目 + 声明权限，再进 DDN-Hub 的发布表单 */}
-      <SkillPublishDialog
-        open={publishPickerOpen}
-        skills={createdSkills}
-        onClose={() => setPublishPickerOpen(false)}
-        onPublish={(snapshot) => {
-          setPublishPickerOpen(false);
-          setPublishSnapshot(snapshot);
-        }}
-      />
-      <MarketplacePublishModal
-        open={!!publishSnapshot}
-        snapshot={publishSnapshot}
-        sourceLabel="能力中心 · 技能"
-        onClose={() => setPublishSnapshot(null)}
-      />
 
       {/* 技能安装（本地文件夹 / .zip / Git 仓库·URL）—— 与「创建新技能」并列 */}
       {installOpen && (

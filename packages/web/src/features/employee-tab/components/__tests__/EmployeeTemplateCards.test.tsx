@@ -25,10 +25,6 @@ vi.mock('../../../../components/employee-create/CreateEmployeeWizard', () => ({
   __esModule: true,
   CreateEmployeeWizard: () => null,
 }));
-vi.mock('../../../../components/Marketplace/MarketplacePublishModal', () => ({
-  __esModule: true,
-  default: () => null,
-}));
 vi.mock('../../../services/presetTransfer', () => ({
   pickJsonFile: vi.fn().mockResolvedValue(null),
   parsePresetsFile: vi.fn().mockReturnValue([]),

@@ -30,9 +30,7 @@ import { CapabilityTabs } from '../../../components/common/CapabilityTabs';
 import { ViewModeToggle, type ViewMode } from '../../../components/common/ViewModeToggle';
 import { ListPagination, pageCountOf } from '../../../components/common/ListPagination';
 import { PublishToMarketCard } from '../../../components/Marketplace/PublishToMarketCard';
-import MarketplacePublishModal from '../../../components/Marketplace/MarketplacePublishModal';
-import { McpPublishDialog } from './McpPublishDialog';
-import type { MarketplaceSnapshot } from '../../../services/marketplace/marketplaceTransfer';
+import { navigateToPublish } from '../../../services/navigation';
 import { safeConfirm } from '../../../services/confirmService';
 
 /** 每页条数（用户指定 15 条；卡片按内容自然高度，不再靠拉伸填满） */
@@ -69,10 +67,6 @@ export const McpPage: React.FC<McpPageProps> = ({ onChange }) => {
   const [selectedServer, setSelectedServer] = useState<MCPServerConfig | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingServer, setEditingServer] = useState<MCPServerConfig | null>(null);
-  /** 「发布我的 MCP」：先选条目 */
-  const [publishPickerOpen, setPublishPickerOpen] = useState(false);
-  /** 发布正文（进 DDN-Hub 发布表单） */
-  const [publishSnapshot, setPublishSnapshot] = useState<MarketplaceSnapshot | null>(null);
 
   useEffect(() => {
     void loadServers();
@@ -386,7 +380,7 @@ export const McpPage: React.FC<McpPageProps> = ({ onChange }) => {
             testId="mcp-publish-card"
             description="把你接好的 MCP 发布到「发现」市场，别人填个 Key 就能用。"
             actionLabel="发布我的 MCP"
-            onPublish={() => setPublishPickerOpen(true)}
+            onPublish={() => navigateToPublish({ kind: 'mcp' })}
             checklist={[
               '连接方式（stdio / http）与入口地址',
               '必填的 env 键名（只给键名，不给值）',
@@ -395,28 +389,11 @@ export const McpPage: React.FC<McpPageProps> = ({ onChange }) => {
             ]}
             aside={{
               title: '发布后的收益',
-              text: '安装量 / 评分 / 收藏会回到你的 MCP 页；可设免费或付费（由平台收款）。',
+              text: '安装量 / 评分 / 收藏会回到你的 MCP 页；可设免费或付费。',
             }}
           />
         </div>
       )}
-
-      {/* 「发布我的 MCP」：先选条目，再进 DDN-Hub 的发布表单 */}
-      <McpPublishDialog
-        open={publishPickerOpen}
-        servers={createdServers}
-        onClose={() => setPublishPickerOpen(false)}
-        onPublish={(snapshot) => {
-          setPublishPickerOpen(false);
-          setPublishSnapshot(snapshot);
-        }}
-      />
-      <MarketplacePublishModal
-        open={!!publishSnapshot}
-        snapshot={publishSnapshot}
-        sourceLabel="能力中心 · MCP"
-        onClose={() => setPublishSnapshot(null)}
-      />
 
       {/* MCP 服务器表单弹窗（详情 / 安装 / 编辑三合一） */}
       {selectedServer && (

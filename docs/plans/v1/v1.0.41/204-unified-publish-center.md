@@ -197,3 +197,22 @@
   - **提交审核时自动打包**：右栏安装包卡改为「提交时自动打包」（仅展示将生成的文件名/预计大小/包内文件）；点「提交审核」后按序执行 读取源文件 → 自动打包 → 计算校验和 → 上传安装包 → 创建草稿 → 提交审核，右栏实时显示 6 步进度与完成后的文件名、大小、sha256；失败（401/409）停在对应步骤并提示包已存本地可重试；「保存草稿」不打包。见 §1.8 / G-204-8 / W9。
   - **ddn-hub 上传发布页**：demo 新增「ddn-hub：上传发布」视图（独立站点顶栏 + 三步条）：拖拽/选择安装包或点示例包 → 自动上传（进度条）→ 自动识别类型与解析源文件 → 只读字段带来源 / 缺字段逐条报错（与客户端同文案）→ 可「让 AI 补全包内文件并重新上传」→ 定价可编辑 → 提交审核（PASS/REVIEW/409/401）。包含完整技能、缺字段技能、员工（完整 / 含本机知识库）、MCP 缺 url、应用、无法识别的包共 7 个示例。见 §1.9 / G-204-9 / W10。
   - 演示稿无头 Chrome 验证：独立页无弹窗遮罩；提交前 6 步打包进度逐项完成并产出 sha256；网页端 7 类示例上传解析（周报生成器 5 条缺字段错误 → AI 补全 → 重新上传解析成功 → 提交 PASS）、定价 120 积分生效 / 0 被拦、未知包报「无法识别安装包类型」、客户端/网页端互跳正常，无控制台报错。仅改演示稿与计划文档，未动业务代码。
+- 2026-12-30（第五轮，**实施落地**）：按用户指令「方案确认，开始执行，旧入口处理干净、不影响其他功能」实施。
+  - **ClawDao 客户端（packages/web）**：
+    - 新增 `services/marketplace/publishParse.ts`：四类源解析（技能 SKILL.md frontmatter / 员工 preset / MCP registry 项 / 项目 `.clawdao/project.json`+source.json），只读字段带来源，错误文案与 ddn-hub 上传页逐字一致（「缺少 Skill 版本号（version）…」等 5 条）；本机知识库 / 缺 url / 缺 projectUuid 阻断。
+    - 新增 `services/marketplace/publishPackager.ts`：零依赖 store-only ZIP（`createZip`）+ 纯 JS `sha256Hex`；四类产物：技能/应用 `.zip`（SKILL.md / clawdao.project.json）、员工 `.template.json`、MCP `mcp-*.json` —— 与安装侧同格式。
+    - 新增 `services/marketplace/publishSources.ts`：从 `skillService`（isUserCreated）/ `mcpRegistry`（enterprise）/ Redux agentPreset / project 收集四类来源并解析。
+    - 新增 `services/marketplace/publishSubmit.ts`：身份前置拦截（未登录 / needsDaoSelection / 无 daoId）→ `accountFetch`+`getDdnHubAuthHeaders` 直连 create→submit；6 步进度；409/401/413 原文透出 + 指引；定价唯一可改，free 必须 0/0。⚠️ 如实说明：ddn-hub 无安装包二进制上传端点，包清单（文件名/大小/sha256/包内文件）随 `configSnapshot.package` 提交，字节不落服务端。
+    - 新增 `services/marketplace/publishAi.ts` + `publishWriteBack.ts` + 内置技能 `src/skills/system/publish-to-market/SKILL.md`（已重跑 `generate:skill-catalog`，扫描数 101→191 确认被收录为正式技能）：AI 只对非阻断缺字段起草补丁，越界键（url/projectUuid）丢弃；写回仅插缺失 frontmatter 行（幂等），员工走 `updateAgentPreset`、MCP 走 `updateEnterpriseServer`、应用提示去项目设置。
+    - 新增 `apps/publish/`（UnifiedPublishPage + SourceList/ParsePanel/PreviewPanel/AiPanel + usePublishSources）：`ViewType` 增加 `'publish'`，`navigation.ts` 导出 `navigateToPublish({kind,id})`（事件 `clawdao-navigate-publish`），`windowNavigation.ts` 成对注册，`App.tsx` 懒加载渲染。
+    - **旧入口清理**：删 `SkillPublishDialog.tsx`、`McpPublishDialog.tsx`；SkillsTab / McpPage / EmployeeTemplateCards / EmployeeTemplateLibraryModal / 能力页顶部「去发布」全部改跳统一发布页；`MarketplacePublishModal` 仅保留组织模板（OrgEditorCanvas）一个消费者，并修复 B2（targetOrigin 用 ddn-hub origin）与 B3（子页 ack `clawdao-publish-prefill-ack` 才显示「✓ 正文已带入」）。
+  - **ddn-hub（website）**：
+    - `src/app.tsx`：embed 白名单放行 `/user/marketplace/publish*` 前缀（B1，其余 /user/* 照旧回 /marketplace）。
+    - `PublishEdit.tsx`：父窗口 origin 白名单修为精确 origin 集合（含 `tauri://localhost` / `tauri.localhost` / `localhost:1420`，B2）；收到 prefill 回 ack（B3）。
+    - 新增上传发布页 `PublishUpload.tsx` + 纯函数解析 `publishUploadParse.ts`（内置 store/deflate ZIP 读取与最小 frontmatter 解析，无新依赖）；路由 `publish-upload`；「我的发布」新增「上传安装包发布」入口。
+  - **测试与守卫**：
+    - ClawDao：新增 `src/services/marketplace/__tests__/plan204PublishCenter.test.ts`（31 例：G-204-1~9 全覆盖，含 sanitize 不回显密钥、AI 不编造 blocking 项、写回幂等、旧入口删除不得回来等源码守卫）；SkillsTab ⑪ 改为断言 `navigateToPublish({kind:'skill'})`（isUserCreated 口径语义保留）；EmployeeTemplateCards / McpPage 清理旧弹窗 mock。
+    - ddn-hub：新增 `website/tests/publishCenter204.test.ts`（14 例：B1/B2/B3 源码守卫 + 上传页解析纯函数守卫，含「无法识别安装包类型」、知识库阻断、env 值不回显、文案与客户端逐字一致）；`publishUploadParse.ts` 加 TextDecoder 兜底供 Node/jest 运行。
+    - **ABAB 变异**：变异 A（free 定价不归零）与变异 B（写回不幂等）均转红，还原后 31/31 全绿。
+  - **回归结果**：`tsc --noEmit` 0 错；ddn-hub jest 174 套件 / 1368 测试全过；ClawDao vitest 全量 7590 过 / 5 失败（经 HEAD 干净工作树核对均为既有基线失败：gateway 两例模块加载、ciTestWiring Δ292/Δ296、legacy-regex-safety、plan122 G32（用户未提交的 TaskCenterPanel 文案所致）、officialRegistry limschain 上游工具数漂移 —— 与本轮无关）；文件长度检查无新增硬超限（`publishParse.ts` 659 行为软超 500，与既有 3 个软超文件同口径，未加豁免）。
+  - **未做 / 待办**：真机验收（`./scripts/start.sh dev start`）未做 —— 四类各发一次（PASS 与 pending 各一）、上传安装包能被安装端原样装回，待用户安排；plan §2 的「发布后链接 / 安装量回显」仍为 backlog。

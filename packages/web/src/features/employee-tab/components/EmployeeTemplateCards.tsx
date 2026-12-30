@@ -49,14 +49,12 @@ import {
   parsePresetsFile,
   pickJsonFile,
 } from '../services/presetTransfer';
-import { buildEmployeeTemplateSnapshot } from '../../../services/marketplace/marketplaceTransfer';
 import {
   EMPLOYEE_CREATE_PROMPT,
   EMPLOYEE_CREATOR_SKILL_ID,
   handoffAiCreate,
 } from '../../../features/capabilities/aiCreateHandoff';
-import MarketplacePublishModal from '../../../components/Marketplace/MarketplacePublishModal';
-import type { MarketplaceSnapshot } from '../../../services/marketplace/marketplaceTransfer';
+import { navigateToPublish } from '../../../services/navigation';
 
 /** 每页条数（卡片视图 9 条 = 宽屏 3×3，避免每页太少把卡片拉得又大又空） */
 export const EMPLOYEE_TEMPLATE_PAGE_SIZE = 9;
@@ -84,7 +82,6 @@ export const EmployeeTemplateCards: React.FC = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [exportInput, setExportInput] = useState<ExportEmployeeInput | null>(null);
-  const [publishSnapshot, setPublishSnapshot] = useState<MarketplaceSnapshot | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
@@ -209,26 +206,14 @@ export const EmployeeTemplateCards: React.FC = () => {
     setNotice({ kind: 'ok', text: `已导出 ${filtered.length} 个模板` });
   }, [filtered, topView]);
 
-  // ── 发布到市场 ──────────────────────────────────────────────────
+  // ── 发布到市场（v1.0.41 / plan 204：统一发布页，源文件解析）──────────
   const handlePublish = useCallback(() => {
     if (filtered.length === 0) {
       setNotice({ kind: 'err', text: '当前没有可发布的模板' });
       return;
     }
-    try {
-      setPublishSnapshot(
-        buildEmployeeTemplateSnapshot({
-          presets: filtered,
-          name: topView === 'all' ? '员工模板合集' : '我创建的员工模板',
-        }),
-      );
-    } catch (err) {
-      setNotice({
-        kind: 'err',
-        text: `发布失败：${err instanceof Error ? err.message : String(err)}`,
-      });
-    }
-  }, [filtered, topView]);
+    navigateToPublish({ kind: 'employee' });
+  }, [filtered.length]);
 
   // ── 隐藏（删除）──────────────────────────────────────────────────
   const handleDelete = useCallback(async () => {
@@ -459,12 +444,6 @@ export const EmployeeTemplateCards: React.FC = () => {
         }
       />
 
-      <MarketplacePublishModal
-        open={!!publishSnapshot}
-        snapshot={publishSnapshot}
-        sourceLabel="能力中心 · 员工模板"
-        onClose={() => setPublishSnapshot(null)}
-      />
     </div>
   );
 };

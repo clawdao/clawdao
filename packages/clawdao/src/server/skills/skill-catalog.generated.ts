@@ -403,6 +403,12 @@ export const SKILL_CATALOG: GeneratedSkill[] = [
     category: 'developer',
   },
   {
+    id: 'publish-to-market',
+    description: '帮助用户把本机的员工模板、技能、MCP 或应用发布到「发现」市场。读取源文件（SKILL.md / 员工模板 / mcpRegistry.json 项 / clawdao.project.json），逐条校验发布必填字段，只针对缺失字段起草源文件补丁（不编造 url / projectUuid / 本机知识库，不改定价），交用户确认后写回源文件并重新解析。When the user wants to publish an employee, skill, MCP server, or app to the marketplace, use this skill to validate the source file and draft a source-file patch.',
+    tags: ['文件'],
+    category: 'productivity',
+  },
+  {
     id: 'read-file',
     description: 'Read file content for text files. When you need to check file content, analyze code or data, or get configuration values.',
     tags: ['文件', '代码'],

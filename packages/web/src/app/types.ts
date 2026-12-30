@@ -13,7 +13,9 @@ export type ViewType =
   | 'settings'
   | 'fireworks'
   | 'taskCenter'
-  | 'appBrowser';
+  | 'appBrowser'
+  // ⭐ v1.0.41 / plan 204 —— 统一发布页（`/publish` 独立路由，不是弹窗）
+  | 'publish';
 
 export type ScreenshotMode = 'idle' | 'selecting' | 'analyzing';
 

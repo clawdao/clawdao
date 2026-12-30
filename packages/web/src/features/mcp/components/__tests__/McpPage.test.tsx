@@ -34,10 +34,6 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
 }));
 
-vi.mock('../../../../components/Marketplace/MarketplacePublishModal', () => ({
-  __esModule: true,
-  default: () => null,
-}));
 
 vi.mock('../../../services/confirmService', () => ({
   safeConfirm: async () => true,

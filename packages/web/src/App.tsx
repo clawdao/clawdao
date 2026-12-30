@@ -213,6 +213,8 @@ const SettingsPanel = React.lazy(() => import('./components/SettingsPanel'));
 const Overlay = React.lazy(() => import('./components/Overlay'));
 const MainStage = React.lazy(() => import('./stage/components/main-stage').then(m => ({ default: m.MainStage })));
 const CapabilitiesPage = React.lazy(() => import('./apps/capabilities/capabilities-page'));
+// ⭐ v1.0.41 / plan 204 —— 统一发布页（`/publish` 独立路由页面）
+const UnifiedPublishPage = React.lazy(() => import('./apps/publish/UnifiedPublishPage'));
 const AppsPage = React.lazy(() => import('./apps/apps-page'));
 const DiscoverTab = React.lazy(() => import('./apps/project/components/DiscoverTab').then(m => ({ default: m.DiscoverTab })));
 import { ProjectSettingsHostProvider } from './apps/project';
@@ -3061,6 +3063,13 @@ const App: React.FC = () => {
         {activeView === 'capabilities' && (
           <Suspense fallback={<PanelLoadingFallback label="Loading Capabilities..." />}>
             <CapabilitiesPage />
+          </Suspense>
+        )}
+
+        {/* ⭐ v1.0.41 / plan 204 —— 「去发布」独立页面（非弹窗、非 iframe） */}
+        {activeView === 'publish' && (
+          <Suspense fallback={<PanelLoadingFallback label="Loading Publish..." />}>
+            <UnifiedPublishPage onBack={() => setActiveView('capabilities')} />
           </Suspense>
         )}
 

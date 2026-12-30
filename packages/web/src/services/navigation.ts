@@ -27,6 +27,7 @@
  * @module services/navigation
  */
 import type { SettingsState } from '../store/settingsSlice';
+import type { PublishKind } from './marketplace/publishParse';
 
 /** 设置页的 tab key（真值 = `settingsSlice` 的 `activeTab` 联合类型）。 */
 export type SettingsTabKey = SettingsState['activeTab'];
@@ -94,5 +95,48 @@ export function applyNavigateToSettings(
 ): void {
   if (tab) setTab(tab);
   setActiveView('settings');
+}
+
+// ---------------------------------------------------------------------------
+// v1.0.41 / plan 204 —— 「去发布」独立页面导航（`/publish`）
+// ---------------------------------------------------------------------------
+
+/** 跨视图导航事件名：打开统一发布页（可选预选类别与条目）。 */
+export const NAVIGATE_TO_PUBLISH_EVENT = 'clawdao-navigate-publish';
+
+export interface NavigateToPublishDetail {
+  kind?: PublishKind;
+  /** 预选条目的 id（技能 id / MCP id / 员工模板 id / 项目 id） */
+  id?: string;
+}
+
+/**
+ * 记住本次「去发布」的目标项。
+ *
+ * 为什么要单独记住：事件先发出、页面后挂载（App 收到事件才切视图），
+ * 页面挂载时已经错过事件本身 ⇒ 由这里按「一次性消费」把目标交给页面。
+ */
+let pendingPublishTarget: NavigateToPublishDetail = {};
+
+/**
+ * 请求「打开统一发布页」（可预选类别与条目）。
+ *
+ * 与 `navigateToSettings` 同一协议：feature 只喊一声，App 壳层切视图。
+ */
+export function navigateToPublish(target: NavigateToPublishDetail = {}): void {
+  pendingPublishTarget = { ...target };
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<NavigateToPublishDetail>(NAVIGATE_TO_PUBLISH_EVENT, {
+      detail: pendingPublishTarget,
+    }),
+  );
+}
+
+/** 取走本次「去发布」的目标项（一次性；取完清空）。 */
+export function consumePendingPublishTarget(): NavigateToPublishDetail {
+  const target = pendingPublishTarget;
+  pendingPublishTarget = {};
+  return target;
 }
 

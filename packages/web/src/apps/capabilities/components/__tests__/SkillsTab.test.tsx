@@ -5,7 +5,7 @@
  *   一级「全部 / 我的技能」；「我的技能」内二级「我创建的 / 已安装的」。
  *
  * 钉住的是**集合口径**（口径错了用户就会看到别人的东西 / 看不到自己的）：
- *   · 「我创建的」= `!isOfficial && !isBuiltIn`（用户自建 / 导入）
+ *   · 「我创建的」= `isUserCreated === true`（来自 `~/.clawdao/skills/` 的用户自建 / 导入）
  *   · 「已安装的」= `enabled === true`
  *   · 分页总数与页数
  */
@@ -36,9 +36,10 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
 }));
 
-vi.mock('../../../../components/Marketplace/MarketplacePublishModal', () => ({
-  __esModule: true,
-  default: () => null,
+// ⭐ plan 204：旧发布弹窗已删，发布入口统一跳独立发布页 —— 用 spy 钉住跳转参数
+const navigateToPublishMock = vi.fn();
+vi.mock('../../../../services/navigation', () => ({
+  navigateToPublish: (...args: unknown[]) => navigateToPublishMock(...(args as [])),
 }));
 
 vi.mock('../SkillEditorModal', () => ({
@@ -84,8 +85,8 @@ const SKILLS = [
   { id: 'official-a', name: 'official-a', description: '官方技能 A', enabled: true, isOfficial: true, isBuiltIn: true, updatedAt: 1, category: 'filesystem' },
   { id: 'official-b', name: 'official-b', description: '官方技能 B', enabled: false, isOfficial: true, isBuiltIn: true, updatedAt: 1, category: 'browser' },
   { id: 'built-in-c', name: 'built-in-c', description: '内置技能 C', enabled: true, isOfficial: false, isBuiltIn: true, updatedAt: 1, category: 'filesystem' },
-  { id: 'mine-d', name: 'mine-d', description: '我写的技能 D', enabled: true, isOfficial: false, isBuiltIn: false, updatedAt: 1, category: 'user-installed' },
-  { id: 'mine-e', name: 'mine-e', description: '我写的技能 E', enabled: false, isOfficial: false, isBuiltIn: false, updatedAt: 1, category: 'user-installed' },
+  { id: 'mine-d', name: 'mine-d', description: '我写的技能 D', enabled: true, isOfficial: false, isBuiltIn: false, isUserCreated: true, updatedAt: 1, category: 'user-installed' },
+  { id: 'mine-e', name: 'mine-e', description: '我写的技能 E', enabled: false, isOfficial: false, isBuiltIn: false, isUserCreated: true, updatedAt: 1, category: 'user-installed' },
 ];
 
 const userSkillIds = new Set(['mine-d', 'mine-e']);
@@ -106,10 +107,11 @@ vi.mock('../../../../services/skills/skills', () => ({
     installUserSkill: async () => ({}),
     updateUserSkill: async () => ({}),
     removeUserSkill: async () => true,
-    getUserSkillContent: async () => '# 正文',
+    getUserSkillContent: vi.fn(async () => '# 正文'),
   },
 }));
 
+import { skillService } from '../../../../services/skills/skills';
 import { SkillsTab } from '../SkillsTab';
 
 /**
@@ -147,7 +149,7 @@ describe('SkillsTab —— 两段式 Tab 与集合口径（plan 162 D2）', () =
     expect(rowNames()).toEqual(['official-a', 'official-b', 'built-in-c', 'mine-d', 'mine-e']);
   });
 
-  it('③ ⭐⭐ 「我创建的」= !isOfficial && !isBuiltIn —— 只有 mine-d / mine-e', async () => {
+  it('③ ⭐⭐ 「我创建的」= isUserCreated —— 只有 mine-d / mine-e', async () => {
     await renderTab();
     fireEvent.click(within(screen.getByTestId('skill-top-tabs')).getByRole('tab', { name: /我的技能/ }));
     const mineTabs = screen.getByTestId('skill-mine-tabs');
@@ -233,6 +235,7 @@ describe('SkillsTab —— 两段式 Tab 与集合口径（plan 162 D2）', () =
       enabled: true,
       isOfficial: false,
       isBuiltIn: false,
+      isUserCreated: true,
       updatedAt: 1,
       category: 'user-installed',
       tags: ['user'],
@@ -251,6 +254,36 @@ describe('SkillsTab —— 两段式 Tab 与集合口径（plan 162 D2）', () =
         { target: { value: 'zip-skill' } },
       );
       expect(rowNames()).toEqual(['zip-skill']);
+    } finally {
+      SKILLS.pop();
+    }
+  });
+
+  it('⑪ ⭐⭐ 仓库自带扫描技能（双 false 但非用户技能）不得进「我创建的」与发布列表（E3 回归）', async () => {
+    const scanned = {
+      id: 'clawdao/skills@algorithmic-art',
+      name: 'clawdao/skills@algorithmic-art',
+      description: '仓库自带技能',
+      enabled: true,
+      isOfficial: false,
+      isBuiltIn: false,
+      updatedAt: 1,
+      category: 'ai',
+    };
+    SKILLS.push(scanned);
+    try {
+      await renderTab();
+      fireEvent.click(within(screen.getByTestId('skill-top-tabs')).getByRole('tab', { name: /我的技能/ }));
+      fireEvent.click(within(screen.getByTestId('skill-mine-tabs')).getByRole('tab', { name: /我创建的/ }));
+      expect(rowNames()).toEqual(['mine-d', 'mine-e']);
+
+      fireEvent.click(
+        within(screen.getByTestId('skill-publish-card')).getByRole('button', { name: /发布我的技能/ }),
+      );
+      // ⭐ plan 204：不再弹旧对话框（SkillPublishDialog 已删），统一跳 /publish 独立发布页
+      expect(navigateToPublishMock).toHaveBeenCalledWith({ kind: 'skill' });
+      // 旧弹窗的「预取内容」步骤也没有了 —— 任何技能都不应在跳转前被读正文
+      expect(skillService.getUserSkillContent).not.toHaveBeenCalled();
     } finally {
       SKILLS.pop();
     }

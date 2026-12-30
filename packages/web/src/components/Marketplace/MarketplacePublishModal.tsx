@@ -1,12 +1,12 @@
 /**
  * MarketplacePublishModal — 把本地导出**直接发布到「发现」市场**（v1.0.32 / plan 069）
  *
- * ## 闭环的另一半
+ * ## ⚠️ v1.0.41 / plan 204 后的定位：**只剩「组织模板（template）」在用**
  *
- * 「市场 → 本地」那半边由 `MarketplaceInstallHandler` 负责；
- * 本文件负责「**本地 → 市场**」：组织编排/员工模板点「发布到市场」后，
- * 弹窗里直接就是 ddn-hub 的发布表单（/user/marketplace/publish），
- * 并且**正文已经带过去了** —— 用户只需补 slug/类目/定价就能提审。
+ * 员工 / 技能 / MCP / 应用 四类已迁到客户端独立发布页 `UnifiedPublishPage`
+ * （`/publish`，源文件解析 + 提交自动打包 + 直连用户资产 API；不走 iframe）。
+ * 组织模板（`template`）不在四类里 ⇒ 保留本弹窗供 `OrgEditorCanvas` 使用，
+ * 并修好 plan 204 §1.3 的 B2（origin 白名单）与 B3（prefill ack）。
  *
  * ## 为什么用 iframe 而不是直接调 API
  *
@@ -28,11 +28,21 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DdnHubMarketplaceView } from '../../apps/marketplace/ddn-hub-marketplace';
+import { getDdnHubAdminBaseUrl } from '../../services/ddnHubConfig';
 import {
   ASSET_SPECS,
   type MarketplaceAssetType,
   type MarketplaceSnapshot,
 } from '../../services/marketplace/marketplaceTransfer';
+
+/** ddn-hub admin 页面的精确 origin（iframe 与 postMessage 的 targetOrigin）。 */
+function resolveDdnHubOrigin(): string {
+  try {
+    return new URL(getDdnHubAdminBaseUrl()).origin;
+  } catch {
+    return '';
+  }
+}
 
 export interface MarketplacePublishModalProps {
   open: boolean;
@@ -59,14 +69,17 @@ export const MarketplacePublishModal: React.FC<MarketplacePublishModalProps> = (
   sourceLabel,
 }) => {
   const [iframeReady, setIframeReady] = useState(false);
-  const [sent, setSent] = useState(false);
+  // ⭐ plan 204 B3：只有收到子窗口 ack 才算「已带入」——发出即显示 ✓ 是误报成功
+  const [acked, setAcked] = useState(false);
+  const [sendSeq, setSendSeq] = useState(0);
   // 同一个 iframe 会因 token 变化重载；每次 onLoad 都要能再发一次
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const targetOrigin = resolveDdnHubOrigin();
 
   const sendPrefill = useCallback(() => {
     if (!snapshot) return;
     const frame = iframeRef.current;
-    if (!frame?.contentWindow) return;
+    if (!frame?.contentWindow || !targetOrigin) return;
     try {
       frame.contentWindow.postMessage(
         {
@@ -74,26 +87,41 @@ export const MarketplacePublishModal: React.FC<MarketplacePublishModalProps> = (
           snapshot,
           label: sourceLabel || 'ClawDao',
         },
-        // ⚠️ 必须给**精确 origin**，不能用 '*'：
+        // ⚠️ 必须给**精确 origin**（ddn-hub 的 origin，不是 ClawDao 自己的）：
         // '*' 会把组织结构（员工姓名/汇报关系）广播给任何能监听该窗口的页面。
-        window.location.origin,
+        targetOrigin,
       );
-      setSent(true);
+      setSendSeq((n) => n + 1);
     } catch (err) {
       console.error('[marketplace-publish] prefill postMessage failed:', err);
     }
-  }, [snapshot, sourceLabel]);
+  }, [snapshot, sourceLabel, targetOrigin]);
+
+  // 子 → 父 ack：`clawdao-publish-prefill-ack`
+  useEffect(() => {
+    if (!open) return;
+    const onMessage = (e: MessageEvent) => {
+      if (!targetOrigin || e.origin !== targetOrigin) return;
+      const frame = iframeRef.current;
+      if (frame?.contentWindow && e.source && e.source !== frame.contentWindow) return;
+      const data = e.data as { type?: string } | null;
+      if (data && data.type === 'clawdao-publish-prefill-ack') setAcked(true);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [open, targetOrigin]);
 
   // iframe 画完第一帧再发 —— 早发时子文档还没挂监听，会静默丢失
   useEffect(() => {
     if (!open) return;
-    if (iframeReady && !sent) sendPrefill();
-  }, [open, iframeReady, sent, sendPrefill]);
+    if (iframeReady && sendSeq === 0) sendPrefill();
+  }, [open, iframeReady, sendSeq, sendPrefill]);
 
   // 换快照（连开两次发布不同资产）时重置已发标记
   useEffect(() => {
-    setSent(false);
+    setAcked(false);
     setIframeReady(false);
+    setSendSeq(0);
   }, [snapshot]);
 
   if (!open) return null;
@@ -134,7 +162,13 @@ export const MarketplacePublishModal: React.FC<MarketplacePublishModalProps> = (
               </span>
             )}
             <span className="text-xs text-claude-textSecondary">
-              {sent ? '✓ 正文已带入' : iframeReady ? '正在带入…' : '加载中…'}
+              {acked
+                ? '✓ 正文已带入'
+                : sendSeq > 0
+                  ? '正在带入…（等待子页面确认）'
+                  : iframeReady
+                    ? '准备带入…'
+                    : '加载中…'}
             </span>
             <button
               onClick={onClose}

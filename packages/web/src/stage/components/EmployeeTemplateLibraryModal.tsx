@@ -39,8 +39,7 @@ import {
 } from '../../features/employee-tab/services/presetTransfer';
 import { createAgentPreset } from '../../store/slices/agentPreset.slice';
 import { presetToEmployeeInput } from '../../services/employeeTemplateMapping';
-import { buildEmployeeTemplateSnapshot } from '../../services/marketplace/marketplaceTransfer';
-import MarketplacePublishModal from '../../components/Marketplace/MarketplacePublishModal';
+import { navigateToPublish } from '../../services/navigation';
 
 interface ToastMsg {
   kind: 'success' | 'error';
@@ -138,25 +137,13 @@ export const EmployeeTemplateLibraryModal: React.FC<EmployeeTemplateLibraryModal
   // ⭐ 发布到「发现」市场（plan 069）—— 与「导出」同一份正文，两个去向。
   //   导出 = 存文件给自己；发布 = 交给市场。别人点「应用」走的是
   //   MarketplaceImportHandler → importEmployeeTemplateSnapshot → employees 表。
-  const [publishSnapshot, setPublishSnapshot] = useState<any>(null);
-  const [publishOpen, setPublishOpen] = useState(false);
-
+  // ⭐ v1.0.41 / plan 204：发布入口统一跳到独立发布页（预选该员工模板）
   const handlePublish = useCallback(() => {
     if (!selectedPreset) {
       message.info('先在左侧选一个模板再发布');
       return;
     }
-    try {
-      setPublishSnapshot(
-        buildEmployeeTemplateSnapshot({
-          presets: [selectedPreset],
-          name: selectedPreset.name,
-        }),
-      );
-      setPublishOpen(true);
-    } catch (err: any) {
-      message.error(err?.message || '发布失败');
-    }
+    navigateToPublish({ kind: 'employee', id: selectedPreset.id });
   }, [selectedPreset]);
 
   const handleImport = useCallback(async () => {
@@ -344,13 +331,6 @@ export const EmployeeTemplateLibraryModal: React.FC<EmployeeTemplateLibraryModal
           </div>
         )}
 
-        {/* ⭐ 发布到「发现」市场：正文已带过去，用户补完信息即可提审 */}
-        <MarketplacePublishModal
-          open={publishOpen}
-          onClose={() => setPublishOpen(false)}
-          snapshot={publishSnapshot}
-          sourceLabel={`员工模板 · ${selectedPreset?.name || '未命名'}`}
-        />
       </div>
     </div>
   );
