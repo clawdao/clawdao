@@ -331,19 +331,18 @@ describe('G-204-6 提交：定价唯一可改 + free 必须 0/0 + 身份前置�
     expect(validatePricing({ priceType: 'free', pointsCost: 0, price: 0 })).toEqual([]);
   });
 
-  it('身份前置拦截：未登录 / 未选组织逐条钉死；身份徽标随拦截文案一致', () => {
+  it('⭐ 身份前置拦截：只要求登录，**绝不因未选组织拦截**（发布给平台不是给组织）', () => {
     expect(getPublishAuthBlockMessage({ loggedIn: false, session: null })).toMatch(/请先在顶栏登录/);
+    // 未选组织 / 多组织未选 / 已选组织 —— 一律放行
+    expect(getPublishAuthBlockMessage({ loggedIn: true, session: {} })).toBeNull();
     expect(
       getPublishAuthBlockMessage({ loggedIn: true, session: { needsDaoSelection: true } }),
-    ).toMatch(/多个组织/);
-    expect(getPublishAuthBlockMessage({ loggedIn: true, session: {} })).toMatch(/未选定发布组织/);
-    expect(
-      getPublishAuthBlockMessage({ loggedIn: true, session: { daoId: 'dao-1' } }),
     ).toBeNull();
-    expect(describePublishIdentity({ loggedIn: true, session: { daoId: 'd', daoName: 'Dao' } })).toEqual({
-      ok: true,
-      text: '已选组织 · Dao',
-    });
+    expect(getPublishAuthBlockMessage({ loggedIn: true, session: null })).toBeNull();
+    expect(getPublishAuthBlockMessage({ loggedIn: true, session: { daoId: 'dao-1' } })).toBeNull();
+    expect(describePublishIdentity({ loggedIn: true, session: {} }).ok).toBe(true);
+    expect(describePublishIdentity({ loggedIn: true, session: {} }).text).toContain('发布到平台');
+    expect(describePublishIdentity({ loggedIn: true, session: {} }).text).not.toContain('未选组织');
   });
 
   it('SUBMIT_STAGES 六步顺序钉死（打包只在 submit 模式出现语义）', () => {
@@ -519,8 +518,33 @@ describe('G-204-9 旧发布入口清理：删掉的不得回来（源码守卫�
     );
   });
 
+  it('AI 面板随选中项切换清空补丁（防上一个条目的 unsolved 串台到当前项）', () => {
+    const page = readSrc('src/apps/publish/UnifiedPublishPage.tsx');
+    expect(page).toMatch(/useEffect\(\(\)\s*=>\s*\{\s*setAiPatch\(null\);\s*setAiNote\(null\);[\s\S]{0,120}?\},\s*\[selectedItem\?\.key/);
+  });
+
   it('能力页有「去发布」唯一入口', () => {
     expect(readSrc('src/apps/capabilities/capabilities-page.tsx')).toMatch(/navigateToPublish\(\)/);
     expect(readSrc('src/apps/capabilities/capabilities-page.tsx')).toMatch(/capabilities-publish-btn/);
+  });
+});
+
+describe('G-204-10 员工只列用户自建：系统默认员工一律不进发布列表', () => {
+  it('isBuiltIn=true 与系统种子 id（default / content-creator 等）全被排除，用户自建保留', async () => {
+    const { buildEmployeeSources, isPublishableEmployeePreset } = await import('../publishSources');
+    const presets = [
+      { id: 'default', identifier: 'default', name: '夏至', description: '通用全能助手', isBuiltIn: true },
+      // 模拟远端 agent_preset_list 漏标 isBuiltIn 的内置项 —— 靠种子 id 也必须排除
+      { id: 'default', name: '夏至', description: '通用全能助手' },
+      { id: 'content-creator', name: '自媒体达人', description: '内容创作' },
+      { id: 'video-planner', name: '视频策划', description: '短视频策划' },
+      { id: 'custom-uuid-001', name: '我的专属助理', description: '用户自己创建的员工', isBuiltIn: false },
+      { id: 'custom-uuid-002', name: '另一个自建员工', description: '没有 isBuiltIn 字段但非种子', systemPrompt: '你是助手' },
+    ];
+    const sources = buildEmployeeSources(presets);
+    expect(sources.map((s) => s.id)).toEqual(['custom-uuid-001', 'custom-uuid-002']);
+    expect(isPublishableEmployeePreset({ id: 'default' })).toBe(false);
+    expect(isPublishableEmployeePreset({ id: 'custom-1' })).toBe(true);
+    expect(isPublishableEmployeePreset({ id: 'custom-1', isBuiltIn: true })).toBe(false);
   });
 });

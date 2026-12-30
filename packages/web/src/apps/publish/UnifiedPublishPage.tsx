@@ -169,6 +169,14 @@ const UnifiedPublishPage: React.FC<UnifiedPublishPageProps> = ({ onBack }) => {
   const [aiPatch, setAiPatch] = useState<PublishPatch | null>(null);
   const [aiNote, setAiNote] = useState<string | null>(null);
 
+  // ⭐ 切换选中项 / 类别时必须清掉上一个条目的补丁 —— 否则会出现「选中员工，
+  //   AI 面板却显示上一个应用的 unsolved（如缺 projectUuid）」的串台误报（用户截图实锤）。
+  useEffect(() => {
+    setAiPatch(null);
+    setAiNote(null);
+    setAiOpen(false);
+  }, [selectedItem?.key, activeKind]);
+
   const handleAi = useCallback(async () => {
     if (!selectedItem) return;
     setAiOpen(true);

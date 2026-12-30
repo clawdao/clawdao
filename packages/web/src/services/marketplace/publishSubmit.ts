@@ -75,13 +75,11 @@ export function getPublishAuthBlockMessage(args: {
   loggedIn: boolean;
   session: PublishAuthSessionLike | null;
 }): string | null {
+  // ⭐ plan 204 修订（用户反馈）：发布是给**平台**，不是给组织。
+  //   资产归属只写 `createdBy`（用户本人），服务端个人市场接口已进 DAO 上下文白名单
+  //   并挂个人自助码 `user:marketplace-asset` ⇒ 只需登录，**不再要求选组织 / X-Dao-Id**。
+  void args.session;
   if (!args.loggedIn) return '请先在顶栏登录 ddn-hub 账号，再发布到市场';
-  if (args.session?.needsDaoSelection) {
-    return '你的账号属于多个组织，请先在顶栏选择要发布的组织';
-  }
-  if (!args.session?.daoId) {
-    return '未选定发布组织，请先在顶栏选择要发布的组织';
-  }
   return null;
 }
 
@@ -90,16 +88,14 @@ export function describePublishIdentity(args: {
   loggedIn: boolean;
   session: PublishAuthSessionLike | null;
 }): { ok: boolean; text: string } {
+  void args.session;
   const blocked = getPublishAuthBlockMessage(args);
   if (blocked) {
-    return {
-      ok: false,
-      text: args.loggedIn ? '未选组织 · 请先在顶栏选择' : '未登录 ddn-hub 账号',
-    };
+    return { ok: false, text: '未登录 ddn-hub 账号' };
   }
   return {
     ok: true,
-    text: `已选组织 · ${args.session?.daoName || args.session?.daoId || ''}`,
+    text: '发布到平台（归属我的账号）',
   };
 }
 
@@ -282,8 +278,8 @@ export async function submitPublishAsset(options: SubmitPublishOptions): Promise
     return { ok: false, outcome: 'error', message: pricingErrors[0] };
   }
 
-  const headers = await getDdnHubAuthHeaders();
-  if (!headers.Authorization) {
+  const auth = await getDdnHubAuthHeaders();
+  if (!auth.Authorization) {
     return {
       ok: false,
       outcome: 'error',
@@ -291,13 +287,8 @@ export async function submitPublishAsset(options: SubmitPublishOptions): Promise
       message: '请先在顶栏登录 ddn-hub 账号，再发布到市场',
     };
   }
-  if (!headers['X-Dao-Id']) {
-    return {
-      ok: false,
-      outcome: 'error',
-      message: '你的账号属于多个组织，请先在顶栏选择要发布的组织',
-    };
-  }
+  // 只带用户令牌，刻意不带 X-Dao-Id（发布给平台；服务端该组路由已豁免组织上下文）
+  const headers = { Authorization: auth.Authorization };
 
   emit();
   const base = getAccountBaseUrl().replace(/\/+$/, '');

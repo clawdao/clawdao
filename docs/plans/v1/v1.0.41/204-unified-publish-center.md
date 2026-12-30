@@ -216,3 +216,12 @@
     - **ABAB 变异**：变异 A（free 定价不归零）与变异 B（写回不幂等）均转红，还原后 31/31 全绿。
   - **回归结果**：`tsc --noEmit` 0 错；ddn-hub jest 174 套件 / 1368 测试全过；ClawDao vitest 全量 7590 过 / 5 失败（经 HEAD 干净工作树核对均为既有基线失败：gateway 两例模块加载、ciTestWiring Δ292/Δ296、legacy-regex-safety、plan122 G32（用户未提交的 TaskCenterPanel 文案所致）、officialRegistry limschain 上游工具数漂移 —— 与本轮无关）；文件长度检查无新增硬超限（`publishParse.ts` 659 行为软超 500，与既有 3 个软超文件同口径，未加豁免）。
   - **未做 / 待办**：真机验收（`./scripts/start.sh dev start`）未做 —— 四类各发一次（PASS 与 pending 各一）、上传安装包能被安装端原样装回，待用户安排；plan §2 的「发布后链接 / 安装量回显」仍为 backlog。
+- 2026-12-30（第六轮，按真机截图两条反馈修订）：
+  - **反馈 1「发布身份：未选组织」是干扰（只能发布给平台，页面上也没有选择组织按钮）**：
+    - 取证：`createAsUser` 归属只写 `createdBy`（用户本人），`_resolveProjectUuid` 刻意按平台域用户判归属、不用 `daoId`；卡组织的是 `appAuth` 对 user-scope（`lims_`）令牌强制显式 `X-Dao-Id`（否则 400），以及个人市场接口挂了组织域权限码 `assets:list:*`（仅 `daoCreator`/`daoAdmin` 持有，普通登录用户 `authGuest` 会 403）。`DAO_CONTEXT_WHITELIST` 支持个人资源免组织上下文（先例 `/api/v1/user/api-tokens`）。
+    - ddn-hub 修复：① `appAuth.js` `DAO_CONTEXT_WHITELIST` 精确放行 `/api/v1/marketplace/user/assets` 四条（每条一行，支持 `*` 单段匹配）；② 新增个人自助权限码 `user:marketplace-asset`（`permissions.js` 注册、`authGuest`/`daoCreator`/`daoAdmin`/`daoMember` 四登录角色均持有），controller 5 处 `@permissionCode` 与 `routePermissionMap` 同步改挂；③ `guard.js` 把该前缀加入套餐到期只读宽限豁免；④ 重新生成 `website` / `mobile` 的 `permissions.ts`；⑤ 新测试 `marketplaceUserAssetScope.test.js`（4 例）登记进 `.gitlab-ci.yml` 的 egg-bin 执行行与 eslint 行。
+    - ClawDao 修复：`getPublishAuthBlockMessage` 只拦未登录（已登录即便 `needsDaoSelection` 或无 `daoId` 也放行），`describePublishIdentity` 改为「发布到平台（归属我的账号）」；`submitPublishAsset` 删除 `X-Dao-Id` 缺失拦截，请求头只带 `Authorization`。
+  - **反馈 2 员工列表混入系统默认员工（夏至 default 等）不能发布 + AI 面板串台显示 projectUuid**：
+    - 根因：`buildEmployeeSources` 未做任何过滤直接全量 map；`aiPatch` 未随选中项变化重置，残留上一项（应用）的 `unsolved`。
+    - 修复：`publishSources.ts` 新增 `isPublishableEmployeePreset`（`isBuiltIn !== true` 且不在 `employeeTemplates.ts` 种子 id 集合内，防远端 `agent_preset_list` 漏标 `isBuiltIn`），`buildEmployeeSources` 先过滤再解析；`UnifiedPublishPage.tsx` 在 `[selectedItem?.key, activeKind]` 变化时清空 `aiPatch`/`aiNote` 并收起面板。
+  - **守卫与回归**：ClawDao `plan204PublishCenter.test.ts` 更新为 33 例（新增 G-204-10 员工过滤、改身份拦截断言为不依赖组织、新增 AI 补丁重置源码守卫）全绿，`tsc --noEmit` 0 错；ddn-hub server 权限/白名单/CI 名单守卫共 68 passing（含新增 4 例）、eslint 0 错。真机复验未做（建议重启前后端验证：不选组织直接提审、员工页只剩自建模板）。

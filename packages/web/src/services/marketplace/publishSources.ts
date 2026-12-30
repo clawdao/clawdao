@@ -5,7 +5,8 @@
  * **本机真实存在、可被解析的内容**：
  *   · 技能 → `skillService` 里 `isUserCreated === true` 的技能 + 它的 `SKILL.md`
  *   · MCP  → `mcpRegistry` 里「我创建的」（`type === 'enterprise'`）
- *   · 员工 → Redux `agentPreset.items`（员工模板）
+ *   · 员工 → Redux `agentPreset.items` 中**用户自己创建的**模板
+ *             （排除 `isBuiltIn` 与内置种子 id —— 系统默认员工不能发布）
  *   · 应用 → Redux `project.projects` + `.clawdao/project.json` + `.clawdao/source.json`
  *
  * 每个来源都交给 `publishParse.ts` 解析成 `ParsedPublishSource`（纯函数），
@@ -16,6 +17,7 @@ import { skillService, type Skill } from '../skills/skills';
 import { mcpRegistry } from '../mcp/registry';
 import { readProjectMeta } from '../../apps/project/services/projectMeta';
 import { readProjectBinding } from '../../apps/project/services/projectBinding';
+import { agentPresets as BUILT_IN_SEED_PRESETS } from '../../features/agent-manager/data/employeeTemplates';
 import type { Project } from '../../apps/project/types';
 import {
   parseAppSource,
@@ -119,16 +121,37 @@ export async function loadMcpSources(): Promise<PublishSourceItem[]> {
 }
 
 /** 收集员工模板（Redux 里的全部 preset，含内置）。 */
+/**
+ * 内置种子员工 id 集合（`employeeTemplates.ts` 种子全量，含「夏至 default」「自媒体达人 content-creator」等）。
+ * 与 `agentPreset.slice.ts` 的 `syncBuiltInPresets` 合并口径一致：种子 id 属于系统模板，
+ * 即便远端 `agent_preset_list` 返回的条目漏标 `isBuiltIn`，也不能被当成用户自建发布出去。
+ */
+const BUILT_IN_SEED_IDS = new Set(
+  BUILT_IN_SEED_PRESETS.map((p) => String(p.id)),
+);
+
+/** 「我创建的员工」= 非内置（`isBuiltIn !== true`）且不在系统种子集合里。 */
+export function isPublishableEmployeePreset(preset: unknown): boolean {
+  const record = preset as { id?: unknown; isBuiltIn?: unknown } | null | undefined;
+  if (!record || typeof record !== 'object') return false;
+  if (record.isBuiltIn === true) return false;
+  const id = String(record.id ?? '');
+  if (!id) return false;
+  return !BUILT_IN_SEED_IDS.has(id);
+}
+
 export function buildEmployeeSources(presets: unknown[]): PublishSourceItem[] {
-  return presets.map((preset) => {
-    const record = preset as { id?: string };
-    const id = String(record?.id || '');
-    return toSourceItem(
-      'employee',
-      id,
-      parseEmployeeSource({ preset: preset as EmployeePresetLike }),
-    );
-  });
+  return presets
+    .filter(isPublishableEmployeePreset)
+    .map((preset) => {
+      const record = preset as { id?: string };
+      const id = String(record?.id || '');
+      return toSourceItem(
+        'employee',
+        id,
+        parseEmployeeSource({ preset: preset as EmployeePresetLike }),
+      );
+    });
 }
 
 /** 收集应用（项目 + `.clawdao/project.json` + `.clawdao/source.json`）。 */
