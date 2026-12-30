@@ -469,15 +469,15 @@ describe('⭐ G15 —— 发现页有右侧栏（文件 / 内容），点列表�
     expect(screen.getByTestId('discover-panel-tab-content')).toBeTruthy();
   });
 
-  it('⭐ 点创意标题 ⇒ 右栏「内容」页签打开这条创意', async () => {
+  it('⭐ 点创意标题 ⇒ 右栏「内容」页签打开这条创意（plan 202：右栏需先手动展开；详情另在右常驻面板）', async () => {
     mockInvoke();
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
-    // 默认段是「应用」（保引导锚点）⇒ 先切到「创意」段
-    fireEvent.click(screen.getByTestId('discover-segment-ideas'));
+    // ⭐ plan 202：默认段已是「创意」；右栏默认收起，先展开右栏再验证「内容」页签同步
+    fireEvent.click(screen.getByTestId('discover-panel-toggle'));
     await screen.findByTestId('idea-table');
     fireEvent.click(screen.getByTestId('idea-open-5'));
-    await screen.findByTestId('selection-panel-idea');
-    const panel = within(screen.getByTestId('selection-panel-idea'));
+    const sidePanel = screen.getByTestId('discover-side-panel');
+    const panel = within(await within(sidePanel).findByTestId('selection-panel-idea'));
     expect(panel.getByText('示例创意')).toBeTruthy();
     expect(panel.getByText('一个只做内容创作的人。')).toBeTruthy();
   });

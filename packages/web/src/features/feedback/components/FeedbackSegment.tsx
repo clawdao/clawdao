@@ -281,10 +281,13 @@ export function FeedbackSegment({
     void loadList();
   }, [loadList]);
 
-  // plan 202 —— 页签计数（加载完成后回报当前条数）。
+  // plan 202 —— 页签计数（对齐 demo：页签显示「全部反馈」的总条数，不随作用域 / 筛选变化）。
+  //   只有未筛选的「全部反馈」才把服务端 total 回报给页签；其它视图保持上一次的数字。
+  const unfilteredAll =
+    scope === 'all' && !type && priority === 'all' && statuses.length === 0 && !keyword.trim() && queueView === 'all';
   useEffect(() => {
-    if (!loading) onCountChange?.(items.length);
-  }, [items.length, loading, onCountChange]);
+    if (!loading && unfilteredAll) onCountChange?.(total);
+  }, [loading, unfilteredAll, total, onCountChange]);
 
   // plan 202 —— 发现双栏默认选中第一条；列表变化（切作用域/刷新）时保持有效选中。
   useEffect(() => {

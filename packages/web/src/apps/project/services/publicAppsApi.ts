@@ -5,7 +5,8 @@
  * （`app_instances.status='active'` 且项目未删除；字段 slug/name/desc/ideaId/projectUuid/url/online）。
  *
  * ⚠️ 取数唯一出口 = `accountFetch`（sidecar 代理，绕开 CORS；见 services/http/accountFetch.ts）。
- * 只做形状归一化，接口缺失 / 非法字段返回空列表，不抛错（发现页不因应用段崩）。
+ * 传输失败 / 非 2xx / 业务错误一律抛出**人话**，由发现页显式显示失败态（不静默当空列表）。
+ * 字段缺失的行在归一化时丢弃或降级（`online` 缺失按未上线处理，不假装已上架）。
  *
  * @module apps/project/services/publicAppsApi
  */
@@ -44,24 +45,26 @@ export function normalizePublicApp(raw: unknown): PublicApp | null {
     ideaId: Number.isFinite(ideaId) && item.ideaId !== null && item.ideaId !== undefined ? ideaId : null,
     projectUuid: typeof item.projectUuid === 'string' && item.projectUuid ? item.projectUuid : null,
     url: typeof item.url === 'string' ? item.url : '',
-    online: item.online !== false,
+    // 契约要求服务端显式给出 online=true 才算已上架；缺失/非布尔值按未上线处理。
+    online: item.online === true,
   };
 }
 
 export async function fetchPublicApps(): Promise<PublicApp[]> {
-  let result;
-  try {
-    result = await accountFetch({
-      url: `${getAccountBaseUrl()}/api/v1/public/apps?limit=200`,
-      method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch {
-    return [];
+  const result = await accountFetch({
+    url: `${getAccountBaseUrl()}/api/v1/public/apps?limit=200`,
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (result.status === 0) {
+    throw new Error(result.error || '连不上应用服务，请稍后重试');
   }
   const payload = (result.json as Envelope<{ items?: unknown[]; list?: unknown[] } | unknown[]> | null) ?? null;
-  if (result.status < 200 || result.status >= 300 || !payload || payload.status !== 0) {
-    throw new Error(payload?.msg || payload?.message || payload?.error || result.error || `HTTP ${result.status}`);
+  if (result.status < 200 || result.status >= 300 || !payload) {
+    throw new Error('应用列表暂时取不到，请稍后重试');
+  }
+  if (payload.status !== 0) {
+    throw new Error(payload.msg || payload.message || payload.error || '应用列表暂时取不到，请稍后重试');
   }
   const data = payload.data;
   const rawItems = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.list) ? data.list : [];

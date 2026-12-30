@@ -123,11 +123,12 @@ export function FeedbackDiscoverLayout({
         {scope === 'all' ? filterBar : null}
       </div>
 
-      {/* 双栏：左列表卡 + 右常驻详情 */}
-      <div className="flex-1 min-h-0 flex gap-3 px-4 pb-4 items-start overflow-hidden">
+      {/* 双栏：左列表卡 + 右常驻详情（窄窗口改为上下堆叠，详情不会被 CSS 隐藏掉） */}
+      <div className="flex-1 min-h-0 overflow-y-auto xl:overflow-hidden px-4 pb-4">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.06fr)_minmax(380px,0.94fr)] gap-3.5 items-start xl:h-full xl:min-h-0">
         <section
           data-testid="feedback-list-pane"
-          className="flex-1 min-w-0 h-full overflow-y-auto rounded-xl border border-claude-border bg-claude-surface"
+          className="min-w-0 xl:h-full xl:overflow-y-auto rounded-xl border border-claude-border bg-claude-surface"
         >
           <div className="flex items-center justify-between gap-2 border-b border-claude-border px-3.5 py-2 text-[11px] text-claude-textTertiary">
             <span className="text-[11.5px] font-medium text-claude-textSecondary">反馈列表</span>
@@ -228,7 +229,7 @@ export function FeedbackDiscoverLayout({
 
         <aside
           data-testid="feedback-detail-pane"
-          className="hidden xl:block w-[min(480px,44%)] shrink-0 max-h-full overflow-y-auto rounded-xl border border-claude-border bg-claude-surface"
+          className="min-w-0 xl:max-h-full xl:overflow-y-auto rounded-xl border border-claude-border bg-claude-surface"
         >
           {selectedIssue ? (
             <SelectionPanel selection={{ kind: 'issue', issue: selectedIssue }} now={now} />
@@ -236,6 +237,7 @@ export function FeedbackDiscoverLayout({
             <div className="p-6 text-center text-[12px] text-claude-textTertiary">选中左侧一条反馈查看详情。</div>
           )}
         </aside>
+        </div>
       </div>
 
       {/* 执行细节抽屉（默认收起；原左栏能力一个不少） */}

@@ -32,10 +32,7 @@ export function DiscoverAppsSegment({ apps, loading, error, onRefresh }: Discove
   const onlineCount = visibleApps.length;
   return (
     <div className="px-5 py-4 space-y-3" data-testid="discover-apps">
-      <div className="flex items-center justify-between gap-3">
-        <div className="text-[12px] text-claude-textSecondary">
-          已上架的应用可以直接打开；每个应用对应一个项目，认领审批通过并验收后会出现在这里。
-        </div>
+      <div className="flex items-center justify-end gap-3">
         {onRefresh ? (
           <button
             type="button"
@@ -72,7 +69,7 @@ export function DiscoverAppsSegment({ apps, loading, error, onRefresh }: Discove
       ) : (
         <div
           className="grid gap-3"
-          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}
           data-testid="discover-apps-grid"
         >
           {visibleApps.map(app => (
@@ -93,13 +90,9 @@ export function DiscoverAppsSegment({ apps, loading, error, onRefresh }: Discove
                     <h3 className="text-[13px] font-semibold text-claude-text truncate">{app.name}</h3>
                     <span
                       data-testid={`discover-app-online-${app.slug}`}
-                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] border ${
-                        app.online
-                          ? 'border-claude-accent/40 bg-claude-accent/10 text-claude-accent'
-                          : 'border-claude-border bg-claude-surfaceInset text-claude-textSecondary'
-                      }`}
+                      className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] border border-claude-accent/40 bg-claude-accent/10 text-claude-accent"
                     >
-                      {app.online ? '已上线' : '未上线'}
+                      已上线
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11.5px] text-claude-textSecondary leading-relaxed line-clamp-2">
@@ -127,9 +120,7 @@ export function DiscoverAppsSegment({ apps, loading, error, onRefresh }: Discove
                   >
                     打开
                   </a>
-                ) : (
-                  <span className="text-[11px] text-claude-textTertiary shrink-0">未上线</span>
-                )}
+                ) : null}
               </div>
             </article>
           ))}

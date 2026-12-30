@@ -442,7 +442,9 @@ export function IdeasSegment({
                     onSelectIdea?.(idea);
                   }}
                   className={`flex items-center gap-3 px-3.5 py-2.5 border-b border-claude-border/60 last:border-0 cursor-pointer transition-colors ${
-                    active ? 'bg-claude-accent/5' : 'hover:bg-claude-surfaceHover'
+                    active
+                      ? 'bg-claude-accent/5 shadow-[inset_3px_0_0_0_var(--claude-accent)]'
+                      : 'hover:bg-claude-surfaceHover'
                   }`}
                 >
                   <div className="min-w-0 flex-1">

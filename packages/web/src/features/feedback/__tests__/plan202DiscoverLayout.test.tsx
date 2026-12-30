@@ -205,6 +205,11 @@ describe('G-202-1 —— 胶囊页签 创意 / 反馈 / 应用（带计数），
     // 反馈计数在切到反馈段加载后 = 2
     fireEvent.click(screen.getByTestId('discover-segment-feedback'));
     await waitFor(() => expect(screen.getByTestId('discover-segment-count-feedback').textContent).toBe('2'));
+
+    // ⭐ 审计补强：页签计数 = 全部反馈总数，切到「我的反馈」不跟着变
+    fireEvent.click(within(screen.getByTestId('feedback-scope-switch')).getByText('我的反馈'));
+    await screen.findByText('还没有我的反馈');
+    expect(screen.getByTestId('discover-segment-count-feedback').textContent).toBe('2');
   });
 });
 
@@ -246,6 +251,8 @@ describe('G-202-3 —— 反馈双栏：无左栏；执行细节抽屉能力仍�
     await waitFor(() => expect(screen.getByTestId('issue-row-CL-1')).toBeTruthy());
     expect(screen.getByTestId('feedback-list-pane')).toBeTruthy();
     const detailPane = screen.getByTestId('feedback-detail-pane');
+    // 审计补强：详情面板不得被 CSS 隐藏（窄窗口堆叠显示）
+    expect(detailPane.className).not.toMatch(/(^|\s)hidden(\s|$)/);
     expect(within(detailPane).getByTestId('selection-panel-issue')).toBeTruthy();
     expect(within(detailPane).getByText('第一条反馈')).toBeTruthy();
     expect(screen.getByTestId('issue-row-CL-1').getAttribute('data-selected')).toBe('true');
@@ -308,6 +315,22 @@ describe('G-202-4 —— 发现 › 应用：已上架应用卡片 + 空态', ()
     expect(link.getAttribute('href')).toBe('https://demo.example.com/run');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(screen.queryByTestId('discover-app-card-offline-app')).toBeNull();
+  });
+
+  it('⭐ 在线但缺地址的应用不显示「未上线」；缺 online 字段不算已上线', async () => {
+    mockAll({
+      apps: [
+        { slug: 'no-url', name: '无地址应用', desc: '', projectUuid: 'p-3', online: true, url: '' },
+        { slug: 'missing-online', name: '缺上线标记', desc: '', projectUuid: 'p-4', url: 'https://x.example.com' },
+      ],
+    });
+    renderWithStore(<DiscoverTab onInstall={() => {}} />);
+    fireEvent.click(screen.getByTestId('discover-segment-apps'));
+    await waitFor(() => expect(screen.getByTestId('discover-app-card-no-url')).toBeTruthy());
+    const card = screen.getByTestId('discover-app-card-no-url');
+    expect(card.textContent).toContain('暂无在线地址');
+    expect(card.textContent).not.toContain('未上线');
+    expect(screen.queryByTestId('discover-app-card-missing-online')).toBeNull();
   });
 
   it('⭐ 没有已上线应用时显示可读空态', async () => {

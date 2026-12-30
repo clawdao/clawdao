@@ -67,3 +67,19 @@
   - ABAB 变异（均转红后还原全绿）：M1 默认段改 `apps`（G-202-1 红）；M2b 创意行点击不更新选中（G-202-2 红）；M3 DiscoverTab 不传 `layout="discover"`（G-202-3 红）；M4 应用徽章文案改「上线」（G-202-4 红）；M5 DiscoverTab 重新出现 `DdnHubMarketplaceView` 标识（G-202-5 红）。
   - 回归：`npx vitest run src/features/feedback src/apps/project src/onboarding --globals` 29 文件 423 例中 421 通过（仅剩 2 例基线失败：`tabTourAnchors` 的 `sessions.newSession` 锚点经 `newSessionGuideId` 透传到 `SessionListHeader` 非字面量 `data-guide-id`，属既有基线，与本单无关未动）；`npx tsc --noEmit` 0 错；`node scripts/check-file-length.mjs` 中 `packages/web` 无新增硬超阈值（`FeedbackSegment.tsx` 已 790 行；余下 3 条为主仓 clawdao 既有基线）。
   - 未做 / 说明：真机截图待环境；应用段由 iframe 市场改为已上架应用卡片（按 demo），内嵌市场入口仍在预设库 `openDdnHubMarketplaceWindow`（未删）；旧守卫冲突均为设计变更同步，见 §4。
+
+### 2026-12-30 审计回查（对照 demo 设计稿、§1 方案与既有守卫）
+
+- 修正项（均已改代码并补守卫）：
+  1. **反馈右详情面板窄窗口被隐藏**：`FeedbackDiscoverLayout` 原 `hidden xl:block` ⇒ 1280px 以下整块详情消失（且点行不再自动展开右栏）；改为与创意一致的响应式双栏（`grid-cols-1 xl:grid-cols-[minmax(0,1.06fr)_minmax(380px,0.94fr)]`，窄窗口上下堆叠），G-202-3 增加「详情面板不得被 `hidden`」断言（变异 M8 转红）。
+  2. **反馈页签计数口径**：原实现回报当前作用域 / 筛选后的条数（切「我的反馈」或筛类型后页签数字跟着变，偏离 demo 的「全部反馈总数」）；改为仅未筛选的「全部反馈」回报服务端 `total`，其它视图保持原计数；G-202-1 补「切我的反馈后计数仍为 2」断言（变异 M6 转红）。
+  3. **应用卡片边界**：`normalizePublicApp` 原 `online !== false` 会把缺 `online` 字段的行当已上线 ⇒ 改为 `online === true`（缺字段按未上线）；在线但缺 URL 的行原在右下角显示「未上线」（与「已上线」徽章矛盾）⇒ 去掉；`publicAppsApi` 去掉吞异常的 `catch → []` 与误导注释，传输失败 / 非 2xx / 业务错误都抛人话（不出现 HTTP 状态码）；空态 / 失败由发现页显式展示；G-202-4 补无地址 / 缺 online 两例（变异 M7 转红）。
+  4. **版式对齐小修**：应用卡片网格改回 demo 的 `minmax(340px,1fr)`；去掉发现 › 应用顶部与页头说明重复的一句话（保留刷新按钮）；创意图行选中加左侧强调条（对齐 demo `.lrow.on::before`）。
+  5. **plan 123 / G15 守卫恢复强度**：G15「点创意标题 ⇒ 右栏内容打开」此前因详情内嵌常驻而误命中内嵌面板（右栏并未打开）；改为先点 `discover-panel-toggle` 展开右栏，再断言 `discover-side-panel` 内的 `selection-panel-idea` 文案（同时验证 plan 117/123 能力未被破坏）。
+- 与 demo 的**有意偏差**（保留既有能力 / 计划约束，非遗漏）：
+  - 页头保留引导入口（`GuideHelpButton`）与右栏开关（`DiscoverSidePanel` 默认收起，plan 123）；demo 仅有连接 chip。
+  - 创意列表行保留「我来实现」箭头按钮（`idea-claim-*` 既有锚点）与只读票数胶囊（ClawDao 无客户端投票端点，投票仍在公开页）；demo 行内只有投票按钮。
+  - 反馈卡片保留三道门、托管开关 / 原因行与认领 / 处理 / 重新托管按钮（plan W3 与 G-202-3、既有锚点要求），比 demo 单行 + 「可交给 ClawDao」徽章信息更密。
+  - 发现 › 应用按设计稿 §0 第 11 行只给名称 / 描述 / 目录 / 已上线 / 在线地址 / 打开；未把 demo 我的应用卡片的「项目详情 / 同步状态」搬进发现页。
+  - 计划 123「点列表行自动展开右栏」调整为「详情内嵌常驻 + 右栏手动展开且与选中内容同步」（demo 无右栏列；右栏作为既有能力保留）。
+- 回归：`npx vitest run src/features/feedback src/apps/project src/onboarding --globals` 424 例中 422 通过（仍仅 2 例既有基线 `tabTourAnchors` 的 `sessions.newSession`）；`npx tsc --noEmit` 0 错；`check-file-length` 无新增硬超阈值；变异 M6 / M7 / M8 均转红并还原全绿。真机截图仍待环境。
