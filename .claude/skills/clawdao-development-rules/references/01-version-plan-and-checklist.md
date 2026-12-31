@@ -76,7 +76,7 @@ docs/
 | 延期 backlog | `NNN-v<prev>-deferred-backlog.md` | 版本收口时承接未做项 | 索引表 → 逐项“是什么/为什么没做/前置/验收建议” |
 | 基线 | `NNN-baseline.md` | 记录测试/指标/结构基线 | 指标表 → 采集命令 → 对比口径 |
 | 对账 | `NNN-reconciliation.md|.json` | 迁移前后功能/命令/路由对账 | 全量清单 → 去向 → 零“无去向” |
-| 发布说明 | `docs/release-notes/RELEASE-NOTES-vX.Y.Z.md` | 对外/对内发布 | 用户价值 → 变更 → 已知问题 → 未做项 |
+| 发布说明 | `docs/release-notes/RELEASE-NOTES-vX.Y.Z.md` | 对外/对内发布 | 正面描述用户价值 → 已做好的变更 → 升级指引（不写旧问题 / 未做项；细则见 `docs/release-notes/README.md`） |
 | 事故复盘 | `docs/audits/YYYY-MM-DD-<slug>.md` | 跨版本事故 | 时间线 → 影响 → 根因 → 处置 → 防复发 |
 
 ### 3.4 文件命名

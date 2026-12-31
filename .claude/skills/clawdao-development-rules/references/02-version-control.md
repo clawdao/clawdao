@@ -156,7 +156,7 @@ git push origin vX.Y.Z
 
 ### 5.3 Release notes 与 CHANGELOG
 
-- `RELEASE-NOTES-vX.Y.Z.md`：面向用户/客户，写价值、变更、已知问题、**诚实的未做项**。
+- `RELEASE-NOTES-vX.Y.Z.md`：面向用户/客户，**只做正面描述**（用户现在能干什么），不写「以前 / 现在」对比，不写未完成项 / 已知问题 / 未验证项；未做完的事一律留在开发计划与版本看板。细则见唯一真值 `docs/release-notes/README.md`。
 - `CHANGELOG.md`：面向开发者，按 Keep a Changelog 风格，写 Added/Changed/Fixed/Removed。
 - 内部计划号、事故编号、私有路径不进入对外 release notes。
 - 发布说明里的版本号必须等于目录名；文件名与正文都要对。
