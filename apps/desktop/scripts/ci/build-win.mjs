@@ -296,7 +296,23 @@ function runTauriBuild(arch, args = parseArgs()) {
  * 复制 resources 到 target/，bun 由 build-win-universal 的 Phase 2 单独断言。
  */
 function verifyBundledBunArch(arch, cfg) {
-  const bun = path.join(
+  // 2026-12-31 CI 实测：Tauri v2 的 NSIS 打包**直接从源路径取资源**
+  // （NSIS 日志可见 `File: ...\packages\clawdao\bin\bun.exe`），不会把
+  // resources 复制到 `target/<triple>/release/embedded/`——那个 target
+  // 布局只在本地有陈旧遗留时才存在，干净 runner 上必然 ENOENT。
+  // ⇒ 断言对象改为**真正进包的权威源** `packages/clawdao/bin/bun.exe`
+  //   （repo 槽位；setup-embedded-services 把它按 CLAWDAO_BUN_TARGET_TRIPLE
+  //   落地，NSIS 从这里取文件）。target 布局若存在则优先检查（兼容旧链）。
+  const repoSlot = path.join(
+    workspaceRoot,
+    "..",
+    "..",
+    "packages",
+    "clawdao",
+    "bin",
+    "bun.exe",
+  );
+  const targetSlot = path.join(
     TAURI_TARGET_DIR,
     cfg.triple,
     "release",
@@ -305,18 +321,24 @@ function verifyBundledBunArch(arch, cfg) {
     "bin",
     "bun.exe",
   );
+  const bun = fs.existsSync(targetSlot) ? targetSlot : repoSlot;
   const actual = assertPeArch(bun, cfg.peArch, {
-    context: `[build-win] FATAL: bundled bun.exe arch mismatch`,
+    context: `[build-win] FATAL: bundled bun.exe arch mismatch (checked ${
+      bun === targetSlot ? "target copy" : "repo slot"
+    })`,
     hint:
       `The installer would ship ClawDao.exe as ${cfg.peArch} with a bun.exe of another ` +
       `arch — it installs and launches, then every agent task dies with ` +
       `ERROR_BAD_EXE_FORMAT.\n` +
       `  Root cause is almost always a stale bun left in ` +
-      `resources/embedded/agent-server/bin/ by a previous build for the other arch.\n` +
+      `packages/clawdao/bin/ by a previous build for the other arch.\n` +
       `  Fix: delete packages/clawdao/bin/bun.exe ` +
       `and re-run, or set FORCE_SETUP=1 to force a re-download.`,
   });
-  console.log(`[build-win] ✓ bundled bun.exe arch = ${actual.arch} (matches --arch=${arch})`);
+  console.log(
+    `[build-win] ✓ bundled bun.exe arch = ${actual.arch} (matches --arch=${arch}, ` +
+      `source=${bun === targetSlot ? "target copy" : "repo slot"})`,
+  );
   return actual;
 }
 
