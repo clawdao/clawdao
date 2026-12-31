@@ -925,6 +925,19 @@ async function cloneMirrorRepo({ repo, token, branch, localRepo, dryRun, gitInfo
       }
     },
   });
+
+  // ⭐ commit 需要 author 身份。本地开发机有全局 user.name/email，CI
+  // runner 没有 ⇒ "Author identity unknown / empty ident name"（v1.0.41
+  // 第七轮，win+linux 同时挂在 clone 之后的首次 commit）。只配
+  // cloneDir 的 local config，不污染宿主全局配置。
+  await runGitWith(gitInfo.bin, ["config", "user.name", "clawdao-releases-bot"], {
+    cwd: cloneDir,
+    timeoutMs: 10_000,
+  });
+  await runGitWith(gitInfo.bin, ["config", "user.email", "bot@clawdao.local"], {
+    cwd: cloneDir,
+    timeoutMs: 10_000,
+  });
   return cloneDir;
 }
 
