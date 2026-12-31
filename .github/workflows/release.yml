@@ -72,6 +72,14 @@ env:
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
   CLAWDAO_GH_RELEASES_TOKEN: ${{ secrets.CLAWDAO_GH_RELEASES_TOKEN }}
   CLAWDAO_GH_RELEASES_REPO: ${{ vars.CLAWDAO_GH_RELEASES_REPO || 'clawdao/clawdao-releases' }}
+  # publish-clawdao-releases.mjs sees a PEM in CLAWDAO_GH_RELEASES_TOKEN and
+  # mints its own installation token (RS256 JWT → GET /app/installations) —
+  # that exchange requires the App's numeric ID. The action-generated
+  # GH_TOKEN above is not read by the script (its own token resolution
+  # wins), so without this var all three mirror-push steps fail with
+  # "CLAWDAO_GH_APP_ID is required when ... is a GitHub App PEM" (v1.0.41
+  # run 52969210542, win + linux both hit it).
+  CLAWDAO_GH_APP_ID: ${{ vars.CLAWDAO_RELEASES_APP_ID }}
 
 jobs:
   # ── Pre-flight: 4-way minisign key consistency check ──
