@@ -508,7 +508,16 @@ jobs:
       - name: yarn install
         run: yarn install --frozen-lockfile
 
-      - name: Build (x64 + arm64)
+      - name: Build (x64)
+        # CLAWDAO_BUILD_WIN_TARGET=x64：CI runner 是 x64 宿主，build-win 的
+        # 包集合（universal/arm64/x64）里 arm64 一步需要"target-arch 的 bun
+        # 也能在宿主上执行"（ARM64 Windows VM 本地流程成立：ARM 宿主原生跑
+        # arm64 bun、x64 bun 走系统模拟层；x64 Windows 宿主两者颠倒均不成立）。
+        # x64 包本来就是"一个包覆盖全部 Windows"的推荐产物（见
+        # scripts/lib/win-target.mjs 头注释）；Windows arm64 仍由本地
+        # ARM64 VM 流程显式 CLAWDAO_BUILD_WIN_TARGET=arm64 单独产出。
+        env:
+          CLAWDAO_BUILD_WIN_TARGET: x64
         run: yarn build
 
       - name: Publish win artifacts (GitHub)

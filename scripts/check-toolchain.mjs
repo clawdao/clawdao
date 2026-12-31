@@ -562,9 +562,13 @@ const CHECKS = [
       if (!hasCommand("pkg-config")) {
         return { ok: false, detail: "pkg-config 未找到" };
       }
-      const ok = probe("pkg-config", ["--exists", "webkit2gtk-4.1"]) !== "" ||
-        spawnSync("pkg-config", ["--exists", "webkit2gtk-4.0"], { timeout: 10000 })
-          .status === 0;
+      // ⚠ 不能用 probe() 判存在性：`pkg-config --exists` 成功时**没有输出**，
+      //   probe() 对「成功但无输出」返回 "" ⇒ 永远判失败（2026-12-31 CI 实测：
+      //   libwebkit2gtk-4.1-dev 已装上，预检仍报"解析不到 webkit2gtk"）。
+      //   判存在性必须用退出码。
+      const ok =
+        spawnSync("pkg-config", ["--exists", "webkit2gtk-4.1"], { timeout: 10000 }).status === 0 ||
+        spawnSync("pkg-config", ["--exists", "webkit2gtk-4.0"], { timeout: 10000 }).status === 0;
       return {
         ok,
         detail: ok ? "webkit2gtk 可解析" : "pkg-config 在，但解析不到 webkit2gtk",
