@@ -1,8 +1,7 @@
 /**
  * Local Model Config Parser
  *
- * Parses and validates VideoPanel-style config.json for local models.
- * Reference: /Users/devuser/Documents/projects/ai/apps/aigcpanel
+ * Parses and validates config.json for local model packages.
  */
 
 export interface LocalModelConfig {

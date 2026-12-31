@@ -8,7 +8,7 @@
  *   2. 调 dreaming-promote 脚本做 LLM 重写/合并——LLM 不可用 → skipped，
  *      不产生 preimage、记忆零变化
  *   3. preimage 快照（受影响记忆行 JSON）经 `persistPreimage` 落 dream_runs
- *   4. 确定性校验闸（对齐 openclaw）：
+ *   4. 确定性校验闸：
  *        - 每条结果必须带源记忆 id 引用（winnerId ∈ sourceIds ⊆ 候选集）
  *        - 被引用源条目内容丢失率 ≤25%（token 重叠判定）
  *        - 单条内容长度预算内（≤500 字符）

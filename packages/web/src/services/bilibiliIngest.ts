@@ -4,7 +4,7 @@
  * 采用 subtitle-first 策略：优先抓取字幕（避免 ASR 长时间运行），
  * 失败时 fallback 到 media download + ASR。
  *
- * WBI 签名参考 bilibili-video-downloader 实现模式。
+ * WBI 签名的实现。
  * 平台视频下载必须遵守平台条款和用户授权。
  */
 

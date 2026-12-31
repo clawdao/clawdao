@@ -7,7 +7,7 @@
  * contract, "what's my query" heuristic, output formatting).
  *
  * Keeping this in one place means:
- *   - The 5 integration sites (SessionPanel / OpenClaw / Pi / CEO / IM)
+ *   - The 5 integration sites (SessionPanel / Pi / CEO / IM)
  *     stay 3-line additions instead of 20-line copies.
  *   - The KB-binding + scope decision lives in one file so we can tune
  *     it (e.g. add LLM rerank) without touching every adapter.

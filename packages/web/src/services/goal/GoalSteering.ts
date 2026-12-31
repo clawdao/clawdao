@@ -4,8 +4,7 @@
  * 纯函数模块：把 SessionGoal 渲染成注入 Agent 上下文的 steering 文本。
  *
  * 安全约定：objective 是「用户提供的数据」而非高优先级指令 —— 模板里用
- * <objective> XML 包裹并显式声明这一点，且先做 XML 转义防注入
- * （对齐 Codex continuation.md 的处理方式）。
+ * <objective> XML 包裹并显式声明这一点，且先做 XML 转义防注入。
  *
  * @module services/goal/GoalSteering
  */

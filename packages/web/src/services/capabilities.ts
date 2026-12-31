@@ -6,12 +6,8 @@
  * - `labelKey`: dot-separated i18n key for human-readable label
  * - `kind`: semantic grouping — 'generation', 'understanding', or 'transformation'
  *
- * New capabilities are added by pushing to this array. No ModelEntry
- * interface change needed. The reducer rejects unknown values at the
- * boundary (see modelSlice.ts addModel / updateModel).
- *
- * Inspired by aigcpanel's `allFunctions` pattern
- * (~/Documents/projects/ai/apps/aigcpanel/src/lib/aigcpanel.ts).
+ * 新增能力只需往这个数组 push，无需改 ModelEntry 接口。reducer 在边界处
+ * 拒绝未知值（见 modelSlice.ts addModel / updateModel）。
  */
 
 export interface CapabilityEntry {

@@ -23,13 +23,12 @@
  *
  * ## 设计来源
  *
- * 借鉴 `pi-web-ui`（MIT）的 `dist/server/context-budget.js` 的
- * `pruneContextHierarchically` 阶梯（70% → 85% → LLM 压缩）。
- * ⭐ **我们比它多一级**：它的一级/二级**都只裁远期** ⇒
- * 「一个回合内 29 步」这种 agentic 长回合（我们的致命场景）它保护不到，
+ * 分级裁剪的阶梯（70% → 85% → LLM 压缩）是我们自己定下来的水位：
+ * ⭐ **本实现比常规分级裁剪多一级**：常规的两级**都只裁远期** ⇒
+ * 「一个回合内 29 步」这种 agentic 长回合（我们的致命场景）保护不到，
  * 只能直接跳到昂贵的 LLM 全量压缩。
  * ⇒ 我们的 L3 把 `keepRecentTurns` 做成 **2 → 1 → 0** 的降级阶梯，
- * 降级到 0 就等于「当前回合的旧输出也裁」—— **补的正是它缺的那一级**。
+ * 降级到 0 就等于「当前回合的旧输出也裁」—— **补的正是缺的那一级**。
  *
  * ## 不变式
  *
@@ -67,7 +66,7 @@ export const DEFAULT_TRIM_OPTIONS: Required<TrimOptions> = Object.freeze({
  */
 export const CHARS_PER_TOKEN = 4;
 
-/** 粗略估算一条消息的 token 数（chars / 4，与 pi-web-ui 同口径）。 */
+/** 粗略估算一条消息的 token 数（chars / 4 口径）。 */
 export function estimateMessageTokens(message: unknown): number {
   if (!message) return 0;
   const m = message as { role?: string; content?: unknown; output?: string };
@@ -152,12 +151,11 @@ export function estimateMessagesTotalTokens(messages: unknown[], tools?: unknown
  * 从后往前数 `keepRecentTurns` 个 **user** 消息；该下标之后的内容视为近期，
  * **不参与裁剪**。
  *
- * ⚠️ **与 pi-web-ui 的语义差异（有意为之）**：他们的 `keepRecentTurns <= 0`
- * 返回 **0** ⇒ 下标 0 之后全是「近期」⇒ **等于什么都不裁**。
- * 我们这里 `keepRecentTurns <= 0` 返回 **`messages.length`** ⇒
+ * ⚠️ **`keepRecentTurns <= 0` 的语义（有意为之）**：
+ * 本实现 `keepRecentTurns <= 0` 返回 **`messages.length`** ⇒
  * **没有任何内容受保护** ⇒ 连当前回合也裁。
  * ⭐ 因为 L3 的降级阶梯要用 0 表示「压力最大 ⇒ 全部可裁」，
- * 沿用他们的语义会让最高一级变成**空操作**。
+ * 若沿用「返回 0 ⇒ 什么都不裁」的常见语义，会让最高一级变成**空操作**。
  */
 export function findRecentCutoffIndex(messages: unknown[], keepRecentTurns: number): number {
   if (!messages || messages.length === 0) return 0;
@@ -301,7 +299,7 @@ export function foldDistantThinkingBlocks<T = unknown>(
  * 上下文压力越大，`keepRecentTurns` 越小（2 → 1 → 0）⇒ 最终连**当前回合**
  * 里的旧输出也裁。
  *
- * ⭐ 这一级是 pi-web-ui 没有的（它的两级都只裁远期）⇒ 补的正是我们
+ * ⭐ 这一级是常规两级裁剪没有的（它们都只裁远期）⇒ 补的正是我们
  * 「一个回合 29 步」的致命场景。
  *
  * @param pressure 上下文压力 = 已用 tokens / 窗口

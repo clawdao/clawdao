@@ -83,8 +83,7 @@ import {
 /**
  * v1.0.33 / plan 074 W1 —— 细粒度裁剪的水位。
  *
- * 70% 起手（对齐 pi-web-ui 的 `DEFAULT_PRUNE_WATERMARK`）——
- * 低于这个水位说明上下文还宽裕，不该动模型看到的东西。
+ * 70% 起手 —— 低于这个水位说明上下文还宽裕，不该动模型看到的东西。
  */
 const TRIM_WATERMARK = 0.7;
 

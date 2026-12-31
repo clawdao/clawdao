@@ -4,7 +4,7 @@
  * 纯函数模块：同一输入永远同一输出，零 IO、零时钟依赖（nowMs 由调用方
  * 传入）、零 LLM 调用——可 100% 单测覆盖。
  *
- * 打分公式借鉴 openclaw 6 信号加权（见计划「Key Technical Decisions」）：
+ * 打分公式采用 6 信号加权（见计划「Key Technical Decisions」）：
  *
  *   score = relevance * 0.30        ← REM 阶段 LLM 评分输入（0-1）
  *         + frequency * 0.24        ← min(1, ln(1+recallCount) / ln(1+20))，20 次召回 → 1.0
@@ -22,13 +22,13 @@
  * 评分——「确定性」只对打分函数本身成立，不声称整条管线无 LLM 依赖。
  * 缺字段（旧数据 / REM 未产出评分）一律按 0 处理，不抛错、不 NaN。
  *
- * 校准程序（计划 U3 要求）：默认值取 openclaw 参考值，上线后按 dream_runs
+ * 校准程序（计划 U3 要求）：默认值取上表的一组参考值，上线后按 dream_runs
  * 统计回归调整——观察过门率（passed/候选数）与晋升后 30 天存活率
  * （non-superseded 且被 recall ≥1），过松调高 minScore，过严反之。
  * 阈值参数化留给 settings 可调口（U6 梦境 Tab）。
  */
 
-// ── 权重（对齐 openclaw，合计 1.00）────────────────────────────────────────
+// ── 权重（合计 1.00）──────────────────────────────────────────────────────
 
 export const DREAM_SCORE_WEIGHTS = {
   relevance: 0.3,
@@ -39,7 +39,7 @@ export const DREAM_SCORE_WEIGHTS = {
   conceptualRichness: 0.06,
 } as const;
 
-// ── 阈值（参数化，默认值为 openclaw 参考值）────────────────────────────────
+// ── 阈值（参数化，默认值为参考值）────────────────────────────────────────
 
 export interface DreamScoreThresholds {
   /** 加权总分下限（含边界）。默认 0.6。 */

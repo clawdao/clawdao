@@ -6,7 +6,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-UPSTREAM="${SLIDE_EDITOR_SRC:-/Users/devuser/Documents/projects/ai/apps/slide-editor}"
+: "${SLIDE_EDITOR_SRC:?需设置 SLIDE_EDITOR_SRC 指向 slide-editor 上游源码目录}"
+UPSTREAM="$SLIDE_EDITOR_SRC"
 OUT_DIR="$REPO_ROOT/packages/web/src/features/html-editor/vendor"
 ESBUILD="$REPO_ROOT/node_modules/.bin/esbuild"
 

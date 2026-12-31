@@ -20,7 +20,7 @@
 //!
 //! ## 坐标口径（⭐ 与契约文件同源）
 //!
-//! **所有坐标都是 0..1000 的相对网格**（opensky 口径），不是像素、不是点。
+//! **所有坐标都是 0..1000 的相对网格**，不是像素、不是点。
 //! 换算在本文件里做：网格 → 该显示器的**点（point）**坐标（CGEvent 的坐标系）。
 //! 截屏走 `screenshots` crate 的整屏截取，再按「点 → 像素」的比例裁剪 / 缩放，
 //! 避免该 crate `capture_area` 里点与像素混用的问题。
@@ -31,13 +31,13 @@ use tauri::command;
 /// 网格上限（与 `shared/computer-use-contract.ts` 的 `COMPUTER_USE_GRID_MAX` 同值）。
 pub const GRID_MAX: f64 = 1000.0;
 
-/// 截图长边上限（opensky：1440）。
+/// 截图长边上限（像素）。
 pub const SCREENSHOT_MAX_EDGE: u32 = 1440;
 
-/// 控件树默认最多返回多少个可编号控件（opensky：48）。
+/// 控件树默认最多返回多少个可编号控件。
 pub const UI_TREE_DEFAULT_MAX_NODES: u32 = 48;
 
-/// 采样验证区域的宽高（**点**，opensky：240×108）。
+/// 采样验证区域的宽高（**点**）。
 pub const SAMPLE_PATCH_WIDTH: f64 = 240.0;
 pub const SAMPLE_PATCH_HEIGHT: f64 = 108.0;
 

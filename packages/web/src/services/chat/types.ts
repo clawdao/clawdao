@@ -155,8 +155,7 @@ export interface ToolResultEntry {
  * calls survive reload. Previously `thinkingBlocks/toolCalls/toolResults`
  * on `ChatMessage` were ephemeral (live SSE only) and dropped on
  * `loadSessions`, leaving the post-reload view as plain Markdown with
- * no execution history. `execSteps` mirrors the Codex ExecCell model
- * (codex-rs/tui/src/exec_cell/model.rs): one entry per call, with a
+ * no execution history. `execSteps` keeps one entry per call, with a
  * call_id-based SSE routing key, status, and optional output.
  */
 export interface ChatSessionMeta {
@@ -331,8 +330,7 @@ export interface ChatMessage {
    * user message. Only `role === 'user'` rows carry this. The
    * <ChatBubble /> renders the chips above the body so the LLM's
    * "I don't see the file" complaint has a visible source the user
-   * can point at. Mirrors Codex's per-message attachment chip row.
-   */
+   * can point at. */
   attachments?: import('../../hooks/useAttachmentPicker').Attachment[];
 }
 

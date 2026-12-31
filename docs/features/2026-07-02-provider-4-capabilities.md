@@ -1,6 +1,6 @@
 # v1.0.23 — Provider 4 能力（omni / embedding / tts / asr 落到 providerCatalog）
 
-文档语言：中文 · 模板：CyberVerse 10 节
+文档语言：中文 · 模板：10 节
 
 ## 基本信息
 
@@ -346,7 +346,7 @@ export const getActiveEmbeddingProvider = (state): EmbeddingProvider => {
   }
 }
 
-// 占位：与 CyberVerse HashEmbeddings 等价（SHA-256 token hash → 384 维）
+// 占位：SHA-256 token hash → 384 维
 export class FakeEmbeddingProvider implements EmbeddingProvider {
   async embed(text: string): Promise<number[]> {
     return new FakeEmbeddings(384).embedQuery(text)
@@ -357,7 +357,7 @@ export class FakeEmbeddingProvider implements EmbeddingProvider {
 }
 ```
 
-**理由**：v1.0.23 阶段 RAG 还没启用（v1.2 计划），但 Embedding 路由先铺好。`FakeEmbeddingProvider` 给 v1.2 RAG 离线开发用，与 CyberVerse `HashEmbeddings` 等价。
+**理由**：v1.0.23 阶段 RAG 还没启用（v1.2 计划），但 Embedding 路由先铺好。`FakeEmbeddingProvider` 给 v1.2 RAG 离线开发用。
 
 ### 6. 推荐配置按钮
 
@@ -508,8 +508,6 @@ yarn workspace @clawdao/desktop test ProviderSettings
 - 父计划：docs/plans/v1/12-digital-employee-live-platform.md §1
 - 实体字典：[docs/conventions/entity-naming-dictionary.md §3.20](../conventions/entity-naming-dictionary.md)
 - 编码规范：[docs/coding-standards.md §10 单一机制 / §1.1 行数限制](../coding-standards.md)
-- CyberVerse Provider 抽象参考：`/Users/devuser/Documents/projects/ai/apps/CyberVerse/infra/cyberverse_config.example.yaml`
-- CyberVerse HashEmbeddings（FakeEmbeddingProvider 等价）：`/Users/devuser/Documents/projects/ai/apps/CyberVerse/inference/rag/engine.py §HashEmbeddings`
 
 ---
 

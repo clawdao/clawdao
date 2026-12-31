@@ -180,7 +180,7 @@ export const VoiceTab: React.FC = () => {
   /**
    * ⭐ v1.0.37 / plan 150 F5 —— 「下载并准备」本地语音模型。
    *
-   * 流程（一步到位，借鉴 DeepSeek 的「点下载就直接装好并启用」）：
+   * 流程（一步到位：点下载就直接装好并启用）：
    *   ① sidecar 找 FunASR 运行时 + 从 ModelScope 拉 SenseVoice/标点/VAD + 落桥接脚本；
    *   ② 注册成模型条目（**稳定 id** ⇒ 重复点不会多出一条）；
    *   ③ 启动它（走 `aigc_start_model`，端口由 sidecar 分配并注入 `${PORT}`）；

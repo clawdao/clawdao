@@ -1,7 +1,7 @@
 /**
  * components/common/VoiceRecordingBar.tsx —— 录音条（v1.0.37 / plan 153）
  *
- * ⭐ 形态对齐用户提供的参考图（DeepSeek 语音输入）：
+ * ⭐ 形态对齐用户提供的参考图：
  *
  *   `✕`  |  🎙  |  波形 ▁▃▅▇▅▃▁  |  0:15  |  ( ✓ )
  *

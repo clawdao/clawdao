@@ -345,12 +345,20 @@ clawdao/
 
 ## 致谢
 
-亿检智能体站在以下开源项目之上：
+亿检智能体站在以下开源项目与第三方组件之上：
 
 - [Tauri](https://tauri.app) — 可选桌面壳
 - [@earendil-works/pi-coding-agent](https://github.com/earendil-works/pi-coding-agent) — Pi AI 编程底座（1.10.0）
 - [React](https://react.dev) + [Vite](https://vitejs.dev) + [Tailwind](https://tailwindcss.com) — 前端栈
 - [Rust](https://www.rust-lang.org) + [sqlx](https://github.com/launchbadge/sqlx) + [Bun](https://bun.sh) — 后端栈
+
+**代码层面实际使用的第三方组件 / 协议兼容**
+
+- **slide-editor**（MIT）— HTML 画布编辑器的 vendored 单文件 bundle：`packages/web/src/features/html-editor/vendor/slide-editor.bundle.js`（出处与重建方式见同目录 `PROVENANCE.md`）。
+- **Duix-Avatar** — 真人数字人训练 / 合成的本地 Docker 服务，经 HTTP 集成：`packages/web/src/services/realAvatarService.ts`、`apps/desktop/src-tauri/src/docker/`。
+- **AIGCPanel 本地模型包格式**（`config.json` + 模型包目录约定）— 本地模型包的解析与启动兼容该格式：`packages/web/src/services/localModelConfig.ts`、`packages/web/src/services/modelPackage.ts`。
+- **第三方技能**（含派生 / 改编自开源项目的 Skill）— 署名与许可见 [`packages/web/src/skills/ATTRIBUTION.md`](./packages/web/src/skills/ATTRIBUTION.md)。
+- **内嵌分发的运行时与依赖**（Bun / Pi Agent 引擎 / 飞书 SDK / PGlite 等）— 许可、版权行与全文见 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)。
 
 ---
 

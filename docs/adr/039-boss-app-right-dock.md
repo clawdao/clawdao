@@ -134,7 +134,6 @@ R15 应用产物链接（plan §13）随 W1 + W2 + W4 同步落地：
 ## 8. 链接
 
 - Plan fix-01 — 老板页与应用右栏改造
-- [Codex PTY 参考（macOS / Linux / Windows）](https://github.com/openai/codex/tree/main/codex-rs/utils/pty)
 - AGENTS.md v1.0.23+ 阶段允许 / 禁止（新增 UI 面板必须 ADR）
 
 ---

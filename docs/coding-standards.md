@@ -982,7 +982,7 @@ docs/plans/v{N+1}-{feature}/
 
 > **v1.1.1 新增**。本节是 B2 真实视频输出的**强制规范**，所有 v1.0.25+ 涉及数字人舞台渲染的代码**必须**遵守。
 
-> **2026-08-13 更新（ADR-028）**：B2 实现改归属 clawdao-live-studio。本节中对 ClawDao 侧仍有效的约束：不内嵌 Python / PyTorch、B2 不可达时显示引导页（不回退 VRM/Live2D）。「gRPC client 接口对齐 CyberVerse」条款不再强制（HTTP 起步）；liveact client / 渲染 / Dockerfile 的实现规范移到 live-studio 仓。
+> **2026-08-13 更新（ADR-028）**：B2 实现改归属 clawdao-live-studio。本节中对 ClawDao 侧仍有效的约束：不内嵌 Python / PyTorch、B2 不可达时显示引导页（不回退 VRM/Live2D）。「gRPC client 接口对齐 avatar 服务协议」条款不再强制（HTTP 起步）；liveact client / 渲染 / Dockerfile 的实现规范移到 live-studio 仓。
 
 ### B2.1 原则陈述
 
@@ -993,7 +993,6 @@ docs/plans/v{N+1}-{feature}/
 - ❌ **禁止**：在 ClawDao 打包时塞 PyTorch wheels（违反 §10 单一机制）
 - ✅ **要求**：`liveact-server` 走 Docker 容器，用户自己跑
 - ✅ **要求**：ClawDao 端通过 gRPC / HTTP 调远程服务
-- ✅ **要求**：gRPC client 接口对齐 CyberVerse `AvatarService`（参考 [proto/avatar.proto](https://github.com/dsd2077/CyberVerse/blob/main/proto/avatar.proto)）
 
 ### B2.2 客户机 GPU 要求
 
@@ -1022,7 +1021,7 @@ trait LiveActClient {
 }
 ```
 
-对齐 CyberVerse `AvatarService`（详见 CyberVerse `proto/avatar.proto`）。**禁止**自定义接口（避免 v1.1+ 跨项目互操作成本）。
+对齐 `liveact-server` 的 `AvatarService` 接口。**禁止**自定义接口（避免 v1.1+ 跨项目互操作成本）。
 
 ### B2.4 lipSync 抽象复用
 
@@ -1052,7 +1051,6 @@ trait LiveActClient {
 
 - 计划：v1.0.25 阶段计划（历史文档，不在本仓库；规范条文以本节为准）
 - 实体字典：[docs/conventions/entity-naming-dictionary.md §3.48 / §3.49 / §3.50](conventions/entity-naming-dictionary.md)
-- CyberVerse AvatarService proto：[proto/avatar.proto](https://github.com/dsd2077/CyberVerse/blob/main/proto/avatar.proto)
 - ADR-021（B2 真实视频输出架构，v1.0.25 落地时创建）
 
 ---

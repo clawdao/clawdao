@@ -3,8 +3,8 @@
  *
  * 使用系统能力打开本地文件/文件夹。
  *
- * 参考 bilibili-video-downloader 项目：不依赖 `convertFileSrc` 或 `assetProtocol`，
- * 而是调用 `tauri-plugin-opener` 在系统层面打开文件。
+ * 不依赖 `convertFileSrc` 或 `assetProtocol`，直接调用
+ * `tauri-plugin-opener` 在系统层面打开文件。
  */
 import { revealItemInDir, openPath } from '@tauri-apps/plugin-opener';
 

@@ -10,13 +10,13 @@ deciders: ClawDao Labs + 主要维护者
 
 # ADR-021 — B2 真实视频输出（远程 liveact-server）
 
-> **2026-08-13 状态说明**：本 ADR 的「远程服务决策 (c)」「不内嵌 Python」「GPU 要求」**仍然有效**；「ClawDao 调 gRPC / CyberVerse proto 对齐」**已被 ADR-028 取代**——B2 实现改归属 clawdao-live-studio，传输层 HTTP 起步不再强制 gRPC。
+> **2026-08-13 状态说明**：本 ADR 的「远程服务决策 (c)」「不内嵌 Python」「GPU 要求」**仍然有效**；「ClawDao 调 gRPC / proto 对齐」**已被 ADR-028 取代**——B2 实现改归属 clawdao-live-studio，传输层 HTTP 起步不再强制 gRPC。
 
 ## 背景与问题
 
 v1.0.15 视频数字人 v2 落地了 4 模型选择器（SadTalker / MuseTalk / ER-NeRF / Hallo2）但**未真实跑通**——因为这些是 PyTorch 模型，需要 GPU + Python 推理环境，集成到 Tauri 桌面应用代价大。
 
-**用户硬需求**：「一张照片 → 实时数字人」（CyberVerse 卖点）。ToB 客户（CEO / 销售 / 教师）经常需要把老板 / 自己 / 名人照片变成数字人。VRM/Live2D 必须有 3D/2D 模型师预制，门槛太高。
+**用户硬需求**：「一张照片 → 实时数字人」。ToB 客户（CEO / 销售 / 教师）经常需要把老板 / 自己 / 名人照片变成数字人。VRM/Live2D 必须有 3D/2D 模型师预制，门槛太高。
 
 ## 决策
 
@@ -32,7 +32,7 @@ v1.0.15 视频数字人 v2 落地了 4 模型选择器（SadTalker / MuseTalk / 
 
 **选 (c)**：ToB 客户可一台 GPU 工作站跑 liveact-server，多个客户端连；隔离（崩溃不影响 ClawDao）；可观测性（独立 service 监控）；符合 §10。
 
-### gRPC 接口对齐 CyberVerse AvatarService
+### gRPC 接口 AvatarService
 
 ```protobuf
 service AvatarService {
@@ -42,8 +42,6 @@ service AvatarService {
   rpc GetInfo(GetInfoRequest) returns (AvatarInfo);
 }
 ```
-
-参考 [CyberVerse proto/avatar.proto](https://github.com/dsd2077/CyberVerse/blob/main/proto/avatar.proto)。
 
 ### 客户机 GPU 要求
 
@@ -84,10 +82,10 @@ viseme 计算逻辑不变，**接口不变**，调用方零修改（VRM 之外�
 - 独占 GPU，无法多客户端共享
 - Tauri 桌面应用 + Python 运行时 = 违反 §10
 
-### 为什么用 gRPC 对齐 CyberVerse（不自定义接口）
+### 为什么用 gRPC 而非自定义接口
 
 - 避免自定义接口的长期维护成本
-- CyberVerse 已 ship，schema 稳定
+- schema 稳定
 - v1.1+ 可切换 backend（liveact → flash_head），proto 兼容
 
 ### 为什么用 Docker 而非裸进程
@@ -110,7 +108,7 @@ viseme 计算逻辑（A/E/I/O/U 权重）v1.0.0 ~ v1.0.22 已经在用，调用�
 
 **拒绝理由**：ToB 客户不友好（不会装 conda）+ Python 版本管理混乱。
 
-### 拒绝方案 C：自定义 gRPC 接口（不对齐 CyberVerse）
+### 拒绝方案 C：自定义 gRPC 接口
 
 **拒绝理由**：长期维护成本 + 跨项目互操作困难。
 
@@ -161,5 +159,3 @@ viseme 计算逻辑（A/E/I/O/U 权重）v1.0.0 ~ v1.0.22 已经在用，调用�
 - 父计划：docs/plans/v1/12-digital-employee-live-platform.md §3
 - Feature 文档：[docs/features/2026-07-16-photo-driven-stage-b2.md](../features/2026-07-16-photo-driven-stage-b2.md)
 - 关联规范：[docs/coding-standards.md §B2](../coding-standards.md)
-- CyberVerse AvatarService proto：[CyberVerse proto/avatar.proto](https://github.com/dsd2077/CyberVerse/blob/main/proto/avatar.proto)
-- LiveAct 项目：https://github.com/alibaba/ditto-talkinghead

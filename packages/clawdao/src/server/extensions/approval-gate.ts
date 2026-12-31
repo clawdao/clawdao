@@ -96,7 +96,7 @@ export interface GateDecision {
    * ⭐ plan 197 §19 B5 —— computer-use 写工具的额外信息。
    *
    * `needsHand = true` ⇒ **即使开了「始终授权」🔓 也必须人工点**
-   *   （付款 / 删除 / 运行 / 发送 / 同意 / 无名点击 —— opensky `cost.js needsHand()`）。
+   *   （付款 / 删除 / 运行 / 发送 / 同意 / 无名点击）。
    */
   computerUse?: {
     needsHand: boolean;

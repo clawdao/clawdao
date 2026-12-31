@@ -110,7 +110,7 @@ fs_extra = "1.3"
 # PNG 图标解码（托盘 / 任务栏图标）
 # ⭐ plan 197 §19 B 线 —— 追加 `jpeg`（纯 Rust 编解码，无 C 依赖）：
 #   computer-use 的截图走 JPEG（长边 ≤1440，q78），PNG 在这个尺寸下 base64
-#   动辄 2~4MB，会把工具结果撑爆；opensky 同款口径。
+#   动辄 2~4MB，会把工具结果撑爆。
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 tauri-plugin-webdriver-automation = "0.1.3"
 # CJK-aware word segmentation for FTS5 query tokenization (memv2_fts_search)

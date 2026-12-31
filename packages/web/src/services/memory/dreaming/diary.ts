@@ -1,7 +1,7 @@
 /**
  * services/memory/dreaming/diary.ts — DREAMS.md 梦境日记（v1.0.28 U4）。
  *
- * 日记条目格式对齐 openclaw（计划「Key Technical Decisions」）：
+ * 日记条目格式（计划「Key Technical Decisions」）：
  *
  *   <!-- dream-entry -->
  *   *2026-08-28*
@@ -67,7 +67,7 @@ export const DREAMS_MD_PATH = 'DREAMS.md';
 const DREAMS_HEADER = [
   '# Dream Diary',
   '',
-  '> 梦境（Dreaming）后台记忆巩固产出的日记。由 REM 阶段自动追加，格式对齐 openclaw。',
+  '> 梦境（Dreaming）后台记忆巩固产出的日记。由 REM 阶段自动追加。',
   '',
 ].join('\n');
 

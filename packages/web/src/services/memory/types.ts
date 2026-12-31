@@ -11,8 +11,6 @@
  *     / expiresAt / supersededBy 字段（旧字段保持可选，向后兼容）
  *   - 新增 MemoryKBLink — 记忆与知识库的双向桥接记录
  *   - 新增 PRIORITY_TTL_DAYS / MEMORY_TYPE_LABELS 中文标签
- *
- * 参考: 上游记忆系统的层次化设计（三层 semantic / episodic / scratchpad）
  */
 
 // ── enums ───────────────────────────────────────────────────────────────────

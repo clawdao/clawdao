@@ -3,26 +3,25 @@
  *
  * Slash-command palette for chat inputs. Type `/` in the textarea
  * to summon the menu, pick a command, the menu collapses and the
- * command runs immediately. Mirrors Codex's `/` menu (参考
- * codex-rs/tui/src/slash_command.rs) + ClawDao 自己的扩展。
+ * command runs immediately.
  *
- * Commands available（v1.0.27 v7 — 对齐 codex 设计 + 当前 ClawDao 能力）：
+ * Commands available（v1.0.27 v7 — 当前 ClawDao 能力）：
  *   /new        — create a fresh session
  *   /resume     — show the resume picker
- *   /name X     — rename the current session (codex: Rename)
- *   /goal X     — set/update this session's active goal (codex: Goal) — 单选 + 6 态状态机
+ *   /name X     — rename the current session
+ *   /goal X     — set/update this session's active goal — 单选 + 6 态状态机
  *   /goal clear — clear the active goal
- *   /model X    — switch the underlying model (codex: Model)
+ *   /model X    — switch the underlying model
  *   /fork       — branch the current session at the last leaf
  *   /clone      — duplicate the current session
  *   /compact    — compress older turns into a summary
  *   /export     — dump the session as JSON
- *   /approve    — toggle 始终授权 (codex: Approve / AutoReview)
+ *   /approve    — toggle 始终授权
  *   /status     — show current session + active goal + usage
  *   /share      — placeholder until GitHub gist is wired up (D3)
  *
  * 删除（v6 → v7）：
- *   /tree — 不在 codex，不在主流 chat 工具，已被"任务"小图标 + 侧边栏承担
+ *   /tree — 已被"任务"小图标 + 侧边栏承担
  *
  * The menu is purely presentational — each handler is a `() => void`
  * the host component supplies, so this file does not own sidecar

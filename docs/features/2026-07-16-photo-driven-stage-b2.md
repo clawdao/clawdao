@@ -1,6 +1,6 @@
 # v1.0.25 — 舞台 B2 真实视频（LiveAct 远程服务）
 
-文档语言：中文 · 模板：CyberVerse 10 节 · 状态：relocated（2026-08-13，ADR-028）
+文档语言：中文 · 模板：10 节 · 状态：relocated（2026-08-13，ADR-028）
 
 > **改归属**：B2 舞台实现整体抽离到独立应用 **clawdao-live-studio**；ClawDao 侧只保留薄 StagePanel 壳。本文档保留作为 live-studio 侧实施的需求来源。传输层 HTTP 起步（ADR-021 gRPC 条款不再强制）。
 
@@ -25,13 +25,13 @@ v1.0.0 ~ v1.0.22 的数字人路径：
 
 v1.0.15 视频数字人 v2 落地了 4 模型选择器（SadTalker / MuseTalk / ER-NeRF / Hallo2）但**未真实跑通**——因为这些都是 PyTorch 模型，需要 GPU + Python 推理环境，ClawDao 是 Tauri 桌面应用（Rust + Node），集成代价大。
 
-**问题 1：用户上传照片生成数字人是硬需求。** CyberVerse 的核心卖点就是「一张照片 → 实时数字人」。ToB 客户（CEO / 销售 / 教师）经常需要「把老板 / 我自己 / 名人的照片变成数字人」。VRM/Live2D 必须有 3D/2D 模型师预制，门槛太高。
+**问题 1：用户上传照片生成数字人是硬需求。** 核心卖点就是「一张照片 → 实时数字人」。ToB 客户（CEO / 销售 / 教师）经常需要「把老板 / 我自己 / 名人的照片变成数字人」。VRM/Live2D 必须有 3D/2D 模型师预制，门槛太高。
 
 **问题 2：PyTorch 模型集成到桌面应用不现实。** SadTalker / MuseTalk / ER-NeRF / Hallo2 / LiveAct / LivePortrait 都是 PyTorch 模型，每个 5-10GB，集成到 Tauri 桌面应用 = 安装包 +5GB + 启动慢 10s + 跨平台打包噩梦。
 
 **问题 3：v1.0.24 A4 自演化需要 B2 真实对话。** A4 attemptState 引擎需要「对话中产生反馈 → attempt 记录」。B2 让员工能跟真人一样实时音视频对话，对话中的反馈才自然产生。
 
-**问题 4：CyberVerse 已经验证过这套架构**。CyberVerse 用 Go + Python + LiveAct + LiveKit，远程服务 + gRPC client 是成熟模式。ClawDao 可以复用其 gRPC 接口对齐 + 单图驱动逻辑。
+**问题 4：远程服务 + gRPC client 的架构已被验证**。Go + Python + LiveAct + LiveKit 的组合成熟，ClawDao 可以复用其 gRPC 接口对齐 + 单图驱动逻辑。
 
 ## 目标
 
@@ -70,10 +70,9 @@ v1.0.15 视频数字人 v2 落地了 4 模型选择器（SadTalker / MuseTalk / 
 - 可观测性（独立 service 监控）
 - 符合 §10 单一机制（liveact-server 是独立实现，ClawDao 是 client）
 
-### 决策 2：gRPC 接口对齐 CyberVerse AvatarService
+### 决策 2：gRPC 接口 AvatarService
 
 ```protobuf
-// 参考 https://github.com/dsd2077/CyberVerse/blob/main/proto/avatar.proto
 syntax = "proto3";
 package clawdao.avatar;
 option go_package = "github.com/clawdao/desktop/internal/pb";
@@ -119,7 +118,7 @@ message AvatarInfo {
 
 **理由**：
 - 避免自定义接口（v1.1+ 跨项目互操作成本）
-- CyberVerse 已 ship，schema 稳定
+- schema 稳定
 - 未来如果需要切换 backend（liveact → flash_head），proto 兼容
 
 ### 决策 3：lipSync 抽象复用
@@ -314,7 +313,7 @@ sequenceDiagram
 ### 新增文件
 
 - `apps/desktop/src-tauri/src/services/liveact_client.rs` —— Rust gRPC client
-- `apps/desktop/src-tauri/proto/avatar.proto` —— gRPC 接口定义（对齐 CyberVerse）
+- `apps/desktop/src-tauri/proto/avatar.proto` —— gRPC 接口定义
 - `apps/desktop/src-tauri/build.rs` —— tonic-build 自动生成 Rust 代码
 - `packages/web/src/services/liveact/liveactClient.ts` —— TS 包装
 - `packages/web/src/services/liveact/photoUpload.ts` —— 单图上传
@@ -654,7 +653,7 @@ volumes:
 
 ### gRPC 接口
 
-- 新增 `proto/avatar.proto`（参考 CyberVerse）
+- 新增 `proto/avatar.proto`
 - 4 个方法：SetAvatar / GenerateStream / Reset / GetInfo
 - 通过 tonic-build 自动生成 Rust 代码
 
@@ -731,9 +730,9 @@ LIVEACT_SERVER_URL=http://localhost:50051
 ### 限制
 
 - **L1**：v1.0.25 ~ v1.0.26 期间 B2 失败时降级到 v1.0.22 VRM（临时）；v1.0.27 之后强制用户配置 liveact-server
-- **L2**：liveact-server 当前用 LiveAct 单一 backend；flash_head / live_act 通过相同 gRPC 接口（CyberVerse 验证过）
+- **L2**：liveact-server 当前用 LiveAct 单一 backend；flash_head / live_act 通过相同 gRPC 接口
 - **L3**：单 client 单 session（不支持多人连同一 liveact-server 同一 session）
-- **L4**：照片大小限制 10MB（CyberVerse 经验值）
+- **L4**：照片大小限制 10MB
 - **L5**：C2 多端点推流（LiveKit / RTMP）v1.1+ 计划
 
 ### 未决问题
@@ -815,8 +814,4 @@ docker run -d --gpus all -p 50051:50051 -p 8080:8080 clawdao/liveact-server:1.0
 - 关联规范：[docs/coding-standards.md §B2](../coding-standards.md)
 - 关联字典：[docs/conventions/entity-naming-dictionary.md §3.48 / §3.49 / §3.50](../conventions/entity-naming-dictionary.md)
 - 父阶段：v1.0.15 视频数字人 v2（已 ship 4 模型选择器，未真实跑通）
-- CyberVerse AvatarService proto：[CyberVerse proto/avatar.proto](https://github.com/dsd2077/CyberVerse/blob/main/proto/avatar.proto)
-- CyberVerse liveact_client.go：[CyberVerse inference/avatar_client.go](https://github.com/dsd2077/CyberVerse/blob/main/inference/services/avatar_service.py)
-- CyberVerse mediapeer 抽象（参考）：[CyberVerse mediapeer/mediapeer.go](https://github.com/dsd2077/CyberVerse/blob/main/server/internal/mediapeer/mediapeer.go)
-- LiveAct 项目：https://github.com/alibaba/ditto-talkinghead
 - WebCodecs API：https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API

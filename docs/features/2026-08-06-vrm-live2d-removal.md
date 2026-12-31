@@ -1,6 +1,6 @@
 # v1.0.27 — VRM/Live2D 清理（§10 单一机制收尾）
 
-文档语言：中文 · 模板：CyberVerse 10 节（清理日志变体） · 状态：active
+文档语言：中文 · 模板：10 节（清理日志变体） · 状态：active
 
 ## 基本信息
 
@@ -485,9 +485,9 @@ export const consumeViseme = (viseme: VisemeWeights) => {
 # README.md
 
 - ## Demo
-- <p align="center"><em>The following characters are demo examples only. They are not bundled with CyberVerse and are not provided for commercial use.</em></p>
+- <p align="center"><em>The following characters are demo examples only. They are not bundled with ClawDao and are not provided for commercial use.</em></p>
 - <p align="center">
--   <a href="docs/assets/character1.png"><img src="docs/assets/character1.png" alt="CyberVerse character selection gallery" width="100%"/></a>
+-   <a href="docs/assets/character1.png"><img src="docs/assets/character1.png" alt="ClawDao character selection gallery" width="100%"/></a>
 - </p>
 - ... 4 段 YouTube demo 视频 ...
 

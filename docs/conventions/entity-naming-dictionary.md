@@ -512,7 +512,7 @@
 |---|---|
 | 规范中文名 | liveact-server（LiveAct 推理服务） |
 | 规范英文名 | `liveactServer`（camelCase）/ `liveact-server`（kebab-case） |
-| 跨层映射 | 部署: `infra/docker/liveact-server.Dockerfile`、gRPC 端口: 50051、HTTP health: 8080、proto: 参考 [CyberVerse AvatarService](https://github.com/dsd2077/CyberVerse/blob/main/proto/avatar.proto) |
+| 跨层映射 | 部署: `infra/docker/liveact-server.Dockerfile`、gRPC 端口: 50051、HTTP health: 8080、proto: `avatar.proto` 的 `AvatarService` |
 | 变体（已废弃） | `avatar-server` ❌、`face-anim-server` ❌ |
 | 备注 | **用户自托管 Docker 容器**，不在 ClawDao 进程内嵌。ClawDao 通过 `LIVEACT_SERVER_URL` 配置连接（默认 `http://localhost:50051`）。启动延迟 5-10s（首次拉镜像）。客户机需 GPU：NVIDIA 8GB+ 或 Apple Silicon M1+。v1.0.27 之前作为 v1.0.22 AvatarPanel 的降级路径；v1.0.27 之后是**唯一主路径**。 |
 
@@ -769,7 +769,7 @@
 | 规范中文名 | 梦境日记 |
 | 规范英文名 | `dreamDiary`（camelCase）/ 文件名 `DREAMS.md` |
 | 跨层映射 | TS: `services/memory/dreaming/diary.ts`（formatDiaryEntry / parseDiaryEntries / appendDreamDiary）、UI: `capabilities/components/DreamingTab/DiaryView.tsx`、落盘: 配置根目录（与 MEMORY.md 同目录约定） |
-| 备注 | 格式对齐 openclaw：`<!-- dream-entry -->` marker + `*日期*` 首行 + 四小节 + `\n---\n` 分隔。 |
+| 备注 | 格式：`<!-- dream-entry -->` marker + `*日期*` 首行 + 四小节 + `\n---\n` 分隔。 |
 
 ### 3.73 睡眠信号（dreamSignal / recallEvent）
 

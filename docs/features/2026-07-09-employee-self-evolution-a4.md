@@ -1,6 +1,6 @@
 # v1.0.24 — 员工 A4 自演化（attemptState 引擎 + 老板页升级）
 
-文档语言：中文 · 模板：CyberVerse 10 节 · 状态：active
+文档语言：中文 · 模板：10 节 · 状态：active
 
 ## 基本信息
 
@@ -105,7 +105,7 @@ export interface AttemptFlow {
 ```
 
 **理由**：
-- 与 CyberVerse `PersonaAgent` 的「先确认 → 异步启任务 → 回灌」3 步走对齐（CyberVerse 是 3 步，A4 是 4 步，多了 checkpoint）
+- 「先确认 → 异步启任务 → 回灌」的 3 步走，A4 在此基础上加到 4 步（多了 checkpoint）
 - checkpoint 是 A4 的核心：把 attempt 的 promotionTier 在生成时就确定，不依赖 review 阶段判断
 - 4 步每步可独立 retry / rollback
 
@@ -129,7 +129,7 @@ export interface AttemptFlow {
   ```
 
 **理由**：
-- CyberVerse 的 attempt 只走 LLM 决策（无 tier），A4 必须有人工 gate
+- 单靠 LLM 决策（无 tier）不够，A4 必须有人工 gate
 - 3 档对齐是 AGENTS guardrails 显式要求
 - SQLite CHECK 约束 = 引擎层兜底（即使 TS 层代码 bug 也不能违反）
 
@@ -205,7 +205,6 @@ CREATE INDEX idx_attempt_states_session_employee ON attempt_states(session_id, e
 - 引擎层 CHECK 约束是最后一道防线，即使 TS / Rust 层代码 bug 也不能违反
 - `attempt_id UNIQUE` 在 promotion_records 防止重复创建
 - `seq > 0` 在 attempt_events 防止序号错乱
-- 与 CyberVerse `tasks.db` 的 `tasks_events` 表 schema 对齐（详见 CyberVerse `agenttask/store.go`）
 
 ## 端到端时序图
 
@@ -721,6 +720,4 @@ git grep -E "attempt_state|attemptState" -- 'packages/web/src/' | wc -l  # 应 �
 - 关联规范：[docs/coding-standards.md §A4](../coding-standards.md)
 - 关联字典：[docs/conventions/entity-naming-dictionary.md §3.51 / §3.52](../conventions/entity-naming-dictionary.md)
 - AGENTS guardrails：[AGENTS.md §Stateful Auto-Evolution Guardrails](../../AGENTS.md)
-- CyberVerse PersonaAgent（attempt 3 步走参考）：`/Users/devuser/Documents/projects/ai/apps/CyberVerse/docs/zh-CN/features/2026-05-11-persona-agent-task-mvp.md`
-- CyberVerse TaskService（SQLite schema 参考）：`/Users/devuser/Documents/projects/ai/apps/CyberVerse/server/internal/agenttask/store.go`
 - v1.0.13 父阶段：docs/v1.0.0-summary.md §v1.0.13 数字员工 CEO 主动规划

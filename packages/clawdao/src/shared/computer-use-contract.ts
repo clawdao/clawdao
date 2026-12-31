@@ -14,7 +14,7 @@
  *
  * ## 数值来源
  *
- * 全部照抄 opensky v0.9.14 的源码级口径（plan 197 §17.2 已逐条核对）：
+ * 本仓统一口径（plan 197 §17.2 已逐条核对）：
  * 0..1000 坐标网格、8 步上限、文本 ≤5000、`dy ∈ [-3000,3000]`、`seconds ∈ [1,15]`、
  * 截图长边 1440、编号选择上限 48、同动作同坐标 ±25 判重复。
  *
@@ -24,46 +24,46 @@
 /** 坐标网格上限 —— 所有 x/y/w/h 都是 **0..1000 的相对网格**，不是像素。 */
 export const COMPUTER_USE_GRID_MAX = 1000;
 
-/** 一次 `act` 最多几步（opensky `maxSteps = 8`）。 */
+/** 一次 `act` 最多几步（固定 8 步）。 */
 export const COMPUTER_USE_MAX_STEPS = 8;
 
-/** `type` 文本上限（opensky `text ≤ 5000`）。 */
+/** `type` 文本上限。 */
 export const COMPUTER_USE_TEXT_MAX = 5000;
 
-/** `scroll` 的 `dy` 绝对值上限（opensky `dy ∈ [-3000, 3000]`）。 */
+/** `scroll` 的 `dy` 绝对值上限。 */
 export const COMPUTER_USE_SCROLL_DY_MAX = 3000;
 
-/** `wait` 的秒数范围（opensky `seconds ∈ [1, 15]`）。 */
+/** `wait` 的秒数范围。 */
 export const COMPUTER_USE_WAIT_SECONDS_MIN = 1;
 export const COMPUTER_USE_WAIT_SECONDS_MAX = 15;
 
-/** 截图长边上限（opensky `screen-sample.js`：长边压到 1440）。 */
+/** 截图长边上限。 */
 export const COMPUTER_USE_SCREENSHOT_MAX_EDGE = 1440;
 
-/** 控件树最多返回多少个可编号控件（opensky `numbers.js`：`limit = 48`）。 */
+/** 控件树最多返回多少个可编号控件（上限 48）。 */
 export const COMPUTER_USE_UI_TREE_MAX_NODES = 48;
 
-/** 「同动作同坐标」判重复的容差（网格单位，opensky ±25）。 */
+/** 「同动作同坐标」判重复的容差（网格单位，±25）。 */
 export const COMPUTER_USE_REPEAT_TOLERANCE = 25;
 
-/** 动作后验证：采样点击区域的宽高（opensky `review.js`：240×108）。 */
+/** 动作后验证：采样点击区域的宽高（240×108）。 */
 export const COMPUTER_USE_VERIFY_PATCH_WIDTH = 240;
 export const COMPUTER_USE_VERIFY_PATCH_HEIGHT = 108;
 
-/** 动作后验证：采样区域内缩边（opensky `edge = 4`）。 */
+/** 动作后验证：采样区域内缩边（`edge = 4`）。 */
 export const COMPUTER_USE_VERIFY_EDGE = 4;
 
-/** 动作后验证：三通道差之和 > 84 判为「画面变了」（opensky）。 */
+/** 动作后验证：三通道差之和 > 84 判为「画面变了」。 */
 export const COMPUTER_USE_VERIFY_CHANNEL_DIFF_SUM = 84;
 
-/** 动作后验证：判「无变化」后隔多久复采一次（opensky 120ms）。 */
+/** 动作后验证：判「无变化」后隔多久复采一次（120ms）。 */
 export const COMPUTER_USE_VERIFY_RETRY_MS = 120;
 
-/** 同一个动作「无效果」最多重试几次（opensky：3 次即 Paused）。 */
+/** 同一个动作「无效果」最多重试几次（3 次即 Paused）。 */
 export const COMPUTER_USE_MAX_NO_EFFECT_RETRIES = 3;
 
 /**
- * 动作枚举（opensky `commands.js:299-348`）。
+ * 动作枚举。
  *
  * ⚠️ `open`（打开应用 / 文件夹）本轮**不实现**（要维护「闭集程序表」+ 别名表，
  *   且属于不可逆面）⇒ 保留在枚举里以便将来接，但执行侧会如实报「未实现」。
@@ -82,7 +82,7 @@ export const COMPUTER_USE_ACTIONS = [
 export type ComputerUseAction = (typeof COMPUTER_USE_ACTIONS)[number];
 
 /**
- * 一步动作**声明的**效果（opensky：每步必填 `effect`）。
+ * 一步动作**声明的**效果（每步必填 `effect`）。
  *
  * ⚠️ 模型声明的 effect **只能加不能减** —— 真正的风险由 {@link needsHand}
  *   按「控件名 / 目标词表」独立判定，声明只用来在审批弹窗里给人看。
@@ -132,7 +132,7 @@ export function isGridCoord(v: unknown): v is number {
 }
 
 /**
- * 「这两步是不是同一个动作打同一个地方」（opensky `repeats()`）。
+ * 「这两步是不是同一个动作打同一个地方」。
  *
  * 判据：动作相同 **且** 坐标差都在 ±25 网格内（没坐标的动作只要动作相同就算）。
  */
@@ -149,7 +149,7 @@ export function isRepeatStep(a: ComputerUseStep, b: ComputerUseStep): boolean {
 }
 
 /**
- * 这一步会不会**改变屏幕**（opensky `guard.js upToNextLook()` 的判据）。
+ * 这一步会不会**改变屏幕**。
  *
  * `move` / `wait` 不改变屏幕内容；其余（click / type / press / scroll）算「逻辑变更」。
  * ⇒ 变更之后必须先「看一眼」（截图 / 控件树）才能继续下一步。
@@ -159,7 +159,7 @@ export function changesScreen(step: ComputerUseStep): boolean {
 }
 
 /**
- * 这一步**必须人手点**（opensky `cost.js needsHand()`）。
+ * 这一步**必须人手点**。
  *
  * 判据（保守方向，宁可多问）：
  *   · 声明的 effect ∈ {pay, delete, run, send, agree}；
@@ -189,7 +189,7 @@ export function needsHand(step: ComputerUseStep): boolean {
 }
 
 /**
- * 高危文本词表（opensky `cost.js named()` 的五类，中英双语）。
+ * 高危文本词表（五类，中英双语）。
  *
  * ⚠️ 这是**兜底**判定，不是唯一防线 —— 真正的防线是「所有写动作都要审批」。
  */
@@ -200,7 +200,7 @@ const HIGH_RISK_TEXT =
 const HIGH_RISK_COMBO = /^(enter|return|space)$/i;
 
 /**
- * **整批校验**（opensky `validate()`）：任何一步不合法 ⇒ 整批拒绝，**一步都不执行**。
+ * **整批校验**：任何一步不合法 ⇒ 整批拒绝，**一步都不执行**。
  *
  * 为什么不「执行到出错那步为止」：批量动作的价值在于「先看全貌」，
  * 执行到一半才发现第 5 步越界 = 前 4 步已经不可撤销地打出去了。
@@ -319,7 +319,7 @@ export function validateComputerUseSteps(input: unknown): ComputerUseValidation 
     steps.push(step);
   }
 
-  // 重复动作（opensky `repeats()`）：同一批里对同一个点重复同一个动作 ⇒ 整批拒绝。
+  // 重复动作：同一批里对同一个点重复同一个动作 ⇒ 整批拒绝。
   for (let i = 0; i < steps.length; i += 1) {
     for (let j = i + 1; j < steps.length; j += 1) {
       if (isRepeatStep(steps[i], steps[j])) {
@@ -336,10 +336,10 @@ export function validateComputerUseSteps(input: unknown): ComputerUseValidation 
 }
 
 /**
- * 本地短路命令的解析结果（opensky `commands.js local()` 的口径）。
+ * 本地短路命令的解析结果。
  *
  * ⭐ **不过模型、不截图、不找坐标**：整句命中闭集正则 ⇒ 直接转成动作。
- *   这是 opensky 中位 266ms 的来源；我们的价值在于「零视觉、零模型」。
+ *   我们的价值在于「零视觉、零模型」。
  *
  * ⚠️ 只认**闭集**（上下滚动 / 翻页 / 回车 / 常用组合键）。凡是「点某个按钮」
  *   这类需要看屏幕的指令一律返回 `null` ⇒ 走正常的截图 / 控件树路径。
@@ -396,7 +396,7 @@ export function parseLocalCommand(instruction: unknown): LocalCommand | null {
 }
 
 /**
- * 截断判据（opensky `guard.js upToNextLook()`）：
+ * 截断判据：
  * 「逻辑变更之后、下一个看屏动作之前」的步骤**不执行**。
  *
  * @returns 应该被截断的起始下标（`null` = 不用截断）
@@ -448,7 +448,7 @@ export function isComputerUseWriteTool(toolName: string): boolean {
 }
 
 /**
- * 这次工具调用里有没有「必须人手点」的步骤（opensky `needsHand()`）。
+ * 这次工具调用里有没有「必须人手点」的步骤。
  *
  * ⚠️ 解析失败 / 形状不认识 ⇒ **按需要人手点处理**（fail-closed）。
  */

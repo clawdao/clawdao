@@ -154,14 +154,10 @@ vendor API (Kimi / OpenAI / ...)
 - 引入新 Provider / Model / Capability 类型
 - 替换 v1.0.22 之前的 chat 调用方（保留旧 `temperature` / `maxTokens` 顶层字段做 backwards compat）
 
-## 6. 借鉴声明
+## 6. 融合原则
 
-- **pi-ai**（`/Users/devuser/projects/AI/apps/apps/pi/packages/ai/src/types.ts:82-189`）：
-  - `SamplingParams` 自由通道
-  - `simple-options.ts:27-30` 3 层合并算法
-- **OpenAI codex**（`/Users/devuser/projects/AI/apps/apps/codex/codex-rs/protocol/src/openai_models.rs:42`）：
-  - `ReasoningEffort` 枚举
-  - `core/src/client.rs:908-916` `user.or(model_default)` + 静默 ignore
+- 采样参数走自由通道（`SamplingParams`），合并算法固定为 3 层。
+- `ReasoningEffort` 枚举与 `user.or(model_default)` 的回落语义在本仓自实现，静默忽略不支持的字段。
 
 **不直接 fork 或 copy 代码**——ClawDao 保持自己的架构。
 

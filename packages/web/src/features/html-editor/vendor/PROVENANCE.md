@@ -7,26 +7,25 @@
 
 | 项 | 值 |
 |---|---|
-| 项目 | `slide-editor`（reveal.js 风格幻灯片的画布编辑器） |
-| 本地路径 | `/Users/devuser/Documents/projects/ai/apps/slide-editor` |
+| 项目 | `slide-editor`（reveal.js 风格幻灯片的画布编辑器，MIT） |
 | commit | `d84ac4b` |
 | 许可 | MIT |
 | 上游契约 | `docs/EDITOR_CONTRACT.md`（**生成即可编辑**的结构契约） |
 
-## 为什么是它（而不是 PinDeck）
+## 为什么选它
 
 - 它是**单文件可注入 bundle**（esbuild IIFE → `window.__openclawEditor`），
   零运行时依赖、不用 `localStorage` / `fetch` ⇒ 能跑在 ClawDao 的
   `sandbox` 预览 iframe（opaque origin）里；
-- PinDeck 是**独立产品**：要 `node server.mjs` 起服务、要 `claude` CLI 登录、
-  只支持 macOS/Linux ⇒ 等于在 ClawDao 里再内嵌一个 Node server + 一套 CLI。
+- 无需额外起 Node 服务 / 登录 CLI / 平台限定，避免在 ClawDao 里再内嵌一套服务端。
 
 ## 重建
 
 ```bash
-# 用 ClawDao 自带的 esbuild（无需在 slide-editor 里 npm install）
-cd /Users/devuser/Documents/projects/ai/apps/slide-editor && \
-  /Users/devuser/Documents/projects/Hub/clawdao/node_modules/.bin/esbuild src/index.ts \
+# 用 ClawDao 自带的 esbuild（无需在上游仓库里 npm install）；
+# 先设置 SLIDE_EDITOR_SRC 指向 slide-editor 上游源码目录
+cd "$SLIDE_EDITOR_SRC" && \
+  /path/to/clawdao/node_modules/.bin/esbuild src/index.ts \
     --bundle --minify --outfile=/tmp/slide-editor.bundle.js --format=iife --global-name=SlideEditor
 ```
 

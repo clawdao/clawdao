@@ -3171,8 +3171,8 @@ function loadEmployeeWorkspaceContext(employeeId: string): string | null {
 /**
  * Load the *project* context — files inside the user's selected project
  * cwd that the LLM needs to see when answering project-scoped questions
- * (e.g. "当前控制面板的内容是什么？"). Mirrors Codex's `ProjectDoc`
- * auto-load: AGENTS.md wins, README.md is fallback. We also enumerate
+ * (e.g. "当前控制面板的内容是什么？"). Auto-load rule: AGENTS.md wins,
+ * README.md is fallback. We also enumerate
  * project-local skills (`.clawdao/skills/<name>/SKILL.md`) so the LLM
  * knows that custom per-project skills exist before reaching for a
  * global one. Returns `null` when cwd is empty/missing so callers can

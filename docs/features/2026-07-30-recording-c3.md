@@ -1,6 +1,6 @@
 # v1.0.26 — 直播 C3 录播（workspace + 视频合成）
 
-文档语言：中文 · 模板：CyberVerse 10 节 · 状态：relocated（2026-08-13，ADR-028）
+文档语言：中文 · 模板：10 节 · 状态：relocated（2026-08-13，ADR-028）
 
 > **改归属**：C3 录播实现整体抽离到独立应用 **clawdao-live-studio**（mp4/srt 合成消费 video-factory）；ClawDao 侧只保留 RecordButton + RecordingsTab（消费 live-studio API）。本文档保留作为 live-studio 侧实施的需求来源。workspace 路径约定不变。
 
@@ -21,7 +21,6 @@ v1.0.22 之前的录播能力：
 
 - **零**：ClawDao 从未有过录播机制
 - **ToB 客户硬需求**：客服 / 销售 / 教师需要把对话录像给老板看 / 培训新员工 / 给客户看
-- **CyberVerse 有 `recording.VideoRecorder`**（Go 侧）：可作为参考
 
 **问题 1：v1.0.25 B2 上线后没有录播，浪费对话数据。** B2 让员工能跟真人一样实时音视频对话，每次对话都是潜在的「演示 / 培训 / 复盘」素材。**不录就丢了**。
 
@@ -70,7 +69,7 @@ ffmpeg   -f rawvideo -pix_fmt rgb24 -s 512x512 -r 30 -i pipe:0 \   # stdin: 视�
 - stdin/stdout 管道 = 不写中间文件（避免磁盘 IO）
 - `libx264 -preset ultrafast -tune zerolatency` = 低延迟（30fps 实时编码）
 - `movflags +faststart` = mp4 可边下边播（用户体验好）
-- 与 CyberVerse `mediapeer/segment.go::EncodeRGBChunkToVP8Samples` 类似思路（CyberVerse 走 VP8 + IVF，ClawDao 走 H264 + mp4）
+- 编码走 H264 + mp4（低延迟实时编码）
 
 ### 决策 2：workspace 默认 + 用户可配置
 
@@ -237,7 +236,6 @@ impl VideoRecorder {
 - `kill_on_drop(true)` = 进程崩溃时自动清理（避免僵尸进程）
 - SIGCHLD 监听 = 实时检测 ffmpeg 崩溃
 - 标记 corrupt 让用户知道 mp4 不可用
-- 与 CyberVerse `mediapeer/segment.go` 的错误处理一致
 
 ### 决策 6：跨平台路径处理
 
@@ -897,7 +895,6 @@ cargo test --package clawdao-desktop recording/integration  # 真实 ffmpeg 集�
 - 关联规范：[docs/coding-standards.md §C3](../coding-standards.md)
 - 关联字典：[docs/conventions/entity-naming-dictionary.md §3.53 / §3.54](../conventions/entity-naming-dictionary.md)
 - 父阶段：v1.0.25 B2 LiveAct 远程服务（v1.0.26 的视频流来源）
-- CyberVerse VideoRecorder 参考：CyberVerse recording/（外部仓库 `ai/apps/CyberVerse/server/internal/recording/`，不在本仓）
 - ffmpeg 命令文档：https://ffmpeg.org/documentation.html
 - WebCodecs API：https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API
 - SubRip SRT 格式：https://www.matroska.org/technical/subtitles.html

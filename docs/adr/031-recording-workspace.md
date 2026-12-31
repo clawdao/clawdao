@@ -83,7 +83,6 @@ ffmpeg \
 
 - ffmpeg 跨平台二进制 ~80MB（Tauri sidecar 资源）
 - 不假设 macOS / Linux / Windows 已装 ffmpeg（ToB 部署友好）
-- 与 CyberVerse `mediapeer/segment.go` 思路一致
 
 ### 为什么 mp4 + srt + json 三件套
 
@@ -169,5 +168,4 @@ ffmpeg \
 - 父计划：docs/plans/v1/12-digital-employee-live-platform.md §4
 - Feature 文档：[docs/features/2026-07-30-recording-c3.md](../features/2026-07-30-recording-c3.md)
 - 关联规范：[docs/coding-standards.md §C3](../coding-standards.md)
-- CyberVerse VideoRecorder 参考：CyberVerse recording/（外部仓库 `ai/apps/CyberVerse/server/internal/recording/`，不在本仓）
 - ffmpeg 命令文档：https://ffmpeg.org/documentation.html

@@ -347,7 +347,7 @@ const StepRow: React.FC<{ step: ExecStep; isCap?: boolean }> = ({ step, isCap })
 const EXPLORING_KINDS: ReadonlySet<ExecStepKind> = new Set(['read', 'list', 'search']);
 
 /** Group consecutive read/list/search steps into one header; other
- *  kinds get one card each. Mirrors Codex `ExecCell::is_exploring_cell`. */
+ *  kinds get one card each. */
 function groupSteps(steps: ExecStep[]): Array<{ kind: 'group'; steps: ExecStep[] } | { kind: 'single'; step: ExecStep }> {
   const out: Array<{ kind: 'group'; steps: ExecStep[] } | { kind: 'single'; step: ExecStep }> = [];
   let i = 0;

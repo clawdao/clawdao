@@ -522,7 +522,6 @@ function countMatches(output: string): string {
  * ⭐ 量词按**动作对象**选，不按工具名：
  *   「查看 4 个文件」比「read 4 次」更像人话，
  *   「执行 1 条命令」也比「bash 1 次」更贴切。
- * ⭐ 措辞对齐 Codex 的「编辑 N 个文件 / 思考 N 次 / 查看 N 个文件」口径
  *   （用户 2026-10-25 明确：「既有一句话描述要干什么，又有具体执行细节」）。
  */
 const CHIP_NOUN: Record<ExecStepKind, string> = {

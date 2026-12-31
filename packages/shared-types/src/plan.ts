@@ -1,7 +1,6 @@
 /**
  * v1.0.26 — Todo List（任务清单）共享类型（plan 30 §4）。
  *
- * 与 Codex `update_plan` 工具协议对齐：
  *   - 步骤三态 pending / in_progress / completed
  *   - 至多一个 in_progress
  *   - 不做 SQLite 持久化，随会话消息流存在（决策 TDL-2）

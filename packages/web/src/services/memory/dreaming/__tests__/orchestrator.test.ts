@@ -375,7 +375,7 @@ describe('runDreaming — REM 阶段', () => {
       diaryAppended: true,
     });
     expect(signals.rem?.scores?.a).toMatchObject({ relevance: 0.9, richness: 0.8 });
-    // 日记条目按 openclaw 格式拼装后追加
+    // 日记条目按约定格式拼装后追加
     expect(appendDreamDiary).toHaveBeenCalledTimes(1);
     const entry = appendDreamDiary.mock.calls[0][0] as string;
     expect(entry).toContain('<!-- dream-entry -->');

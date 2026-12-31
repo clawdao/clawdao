@@ -151,4 +151,3 @@ interface AsrSlice { provider: string }
 - 父计划：docs/plans/v1/12-digital-employee-live-platform.md §1
 - Feature 文档：[docs/features/2026-07-02-provider-4-capabilities.md](../features/2026-07-02-provider-4-capabilities.md)
 - 关联规范：[docs/coding-standards.md §10 单一机制](../coding-standards.md)
-- CyberVerse Provider 抽象参考：[CyberVerse infra/cyberverse_config.example.yaml](https://github.com/dsd2077/CyberVerse/blob/main/infra/cyberverse_config.example.yaml)

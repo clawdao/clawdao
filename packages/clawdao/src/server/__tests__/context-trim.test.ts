@@ -151,7 +151,7 @@ describe('keepRecentTurnsForPressure（L3 降级阶梯）', () => {
     expect(keepRecentTurnsForPressure(0.95)).toBe(0);
   });
 
-  test('⭐ 降级到 0 ⇒ 连当前回合的巨量输出也会被裁（pi-web-ui 缺的就是这一级）', () => {
+  test('⭐ 降级到 0 ⇒ 连当前回合的巨量输出也会被裁（这是常规两级裁剪缺的那一级）', () => {
     const msgs = [user('1'), hugeToolResult(50), user('2'), hugeToolResult(50, 'c2')];
     const r = trimDistantToolOutputs(msgs, { keepRecentTurns: 0 });
     expect(r.trimmedCount).toBe(2);
@@ -165,7 +165,7 @@ describe('estimateMessageTokens', () => {
     expect(estimateMessageTokens(null)).toBe(0);
   });
 
-  test('默认参数与 pi-web-ui 对齐', () => {
+  test('默认参数固定', () => {
     expect(DEFAULT_TRIM_OPTIONS.keepRecentTurns).toBe(2);
     expect(DEFAULT_TRIM_OPTIONS.minLines).toBe(20);
     expect(DEFAULT_TRIM_OPTIONS.headLines).toBe(3);

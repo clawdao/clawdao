@@ -12,8 +12,7 @@ category: ai
 召回的短期记忆做反思：聚类出反复出现的主题，评估每条候选记忆的长期价值，
 并写一条叙事性的梦境日记。
 
-设计参考：Dreaming 三阶段范式（Light/REM/Deep）+ sleep-time compute
-（arXiv:2504.13171）。
+设计范式：Dreaming 三阶段（Light/REM/Deep）。
 
 ## Input
 

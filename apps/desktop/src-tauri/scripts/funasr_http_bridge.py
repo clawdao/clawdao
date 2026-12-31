@@ -4,7 +4,7 @@ FunASR HTTP Bridge — Standard HTTP API for AIGC Panel local model.
 Uses locally cached FunASR models (no network download needed).
 Supports multiple audio input formats via ffmpeg or soundfile.
 
-Architecture (inspired by AIGC Panel):
+Architecture:
 - ThreadingWSGIServer: handles concurrent HTTP connections (ping + asr)
 - model_lock: serializes ASR inference (model.generate is not thread-safe)
 - CORS headers: allows browser direct access (fallback path)

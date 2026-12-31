@@ -11,7 +11,7 @@
  * 5. 从转写文本自动生成标题/描述/标签
  * 6. 每个步骤独立容错，失败时优雅降级 + onProgress 报告
  *
- * 参考项目（NarratoAI / MoneyPrinterTurbo）：
+ * 核心构件：
  * - Whisper ASR（faster_whisper）做语音转文字
  * - ffmpeg 做音视频分离、帧提取
  * - SRT 格式做字幕输出
@@ -157,7 +157,7 @@ const MODE_LABELS: Record<string, string> = {
 /**
  * 最小执行时长（毫秒）。
  * 确保 UI 层有足够时间渲染进度变更，避免「点击后闪一下」的体验。
- * 参考 Pixelle-Video 的做法：每个 pipeline 阶段都有显式的进度事件上报。
+ * 每个 pipeline 阶段都有显式的进度事件上报。
  */
 const MIN_EXECUTION_MS = 2000;
 
@@ -249,7 +249,7 @@ function generateMetadataFromTranscript(
 
 /**
  * 从 transcript 或文件名中提取标题。
- * 参考 MoneyPrinterTurbo 的做法：优先用转录文本的第一句，
+ * 优先用转录文本的第一句，
  * 无转录时从文件名或默认值生成，避免「没反应」。
  */
 function autoGenerateTitle(transcript: string, _mode: string, sourcePath?: string): string {
@@ -346,7 +346,7 @@ function resolveSourceType(ext: string): 'video' | 'audio' | 'unknown' {
 /**
  * 从 store 查找可用的 ASR 模型条目及其运行端口。
  *
- * 参考 MoneyPrinterTurbo 的 whisper 模型管理方式：先定位模型条目，
+ * STT 模型管理：先定位模型条目，
  * 再从 aigc.instances / model.activePorts 中查找对应的运行端口。
  * 端口是 local 模型调用 runAsrExecution（proxy_http_request）的必需参数。
  */
@@ -662,7 +662,7 @@ export async function runAutoEditExecution(
   }
   // ── Phase 4: Metadata generation ──
   //
-  // 关键设计（参考 MoneyPrinterTurbo / NarratoAI 的做法）：
+  // 关键设计：
   // ASR 转录文本是元数据生成的核心素材。当 ASR 成功时优先使用转录文本；
   // 当 ASR 不可用时（未配置模型或模型未启动），从文件名或默认值生成，
   // 避免「点击后页面无变化」的感知问题。

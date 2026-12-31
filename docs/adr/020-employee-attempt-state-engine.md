@@ -74,15 +74,14 @@ CHECK (
 - v1.0.0 ~ v1.0.22 已有全量 SQLite 数据迁移经验
 - WAL 模式 = durable + 并发读友好
 - `synchronous=NORMAL` = 平衡性能与安全
-- 与 CyberVerse `tasks.db` SQLite schema 对齐
 
 ### 为什么用 SQLite CHECK 约束强制 3 档对齐
 
 **§11 重构前测试 + 引擎层兜底**：即使 TS / Rust 层代码 bug 也不能违反 3 档对齐。CHECK 约束 = 最后一道防线。
 
-### 为什么 4 步而非 CyberVerse 的 3 步
+### 为什么是 4 步而非 3 步
 
-CyberVerse PersonaAgent 是 3 步（attempt → execute → 回灌）。A4 加 **checkpoint** 这一步：在 attempt 生成时就确定 promotionTier 和 requiredApprovalMode，**不**依赖 review 阶段判断。这样 review 阶段只负责 approve / reject，不参与 tier 计算。
+常见的 3 步方案是 attempt → execute → 回灌。A4 加 **checkpoint** 这一步：在 attempt 生成时就确定 promotionTier 和 requiredApprovalMode，**不**依赖 review 阶段判断。这样 review 阶段只负责 approve / reject，不参与 tier 计算。
 
 ### 为什么老板页 = 改名 + A4 升级而非重做
 
@@ -102,7 +101,7 @@ major promotion 涉及长期记忆导入（可能误导入 + 影响后续所有�
 
 **拒绝理由**：本地优先桌面应用不应依赖外部 DB 服务；安装包 +100MB+；运维成本高。
 
-### 拒绝方案 C：3 步流程（CyberVerse 风格）
+### 拒绝方案 C：3 步流程
 
 **拒绝理由**：3 步把 promotionTier 计算放在 review 阶段 = review 阶段权限过大；major promotion 可能误判 tier。
 
@@ -150,5 +149,3 @@ major promotion 涉及长期记忆导入（可能误导入 + 影响后续所有�
 - Feature 文档：[docs/features/2026-07-09-employee-self-evolution-a4.md](../features/2026-07-09-employee-self-evolution-a4.md)
 - 关联规范：[docs/coding-standards.md §A4](../coding-standards.md)
 - AGENTS guardrails：[AGENTS.md §Stateful Auto-Evolution Guardrails](../../AGENTS.md)
-- CyberVerse PersonaAgent 参考：[CyberVerse docs/zh-CN/features/2026-05-11-persona-agent-task-mvp.md](https://github.com/dsd2077/CyberVerse/blob/main/docs/zh-CN/features/2026-05-11-persona-agent-task-mvp.md)
-- CyberVerse TaskService SQLite schema：[CyberVerse server/internal/agenttask/store.go](https://github.com/dsd2077/CyberVerse/blob/main/server/internal/agenttask/store.go)
