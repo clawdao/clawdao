@@ -18,7 +18,7 @@
 
 - [ ] 你是 `clawdao` GitHub **org owner**（不是 member）
 - [ ] 你有 macOS 终端（`pbcopy` 命令要用）
-- [ ] 你知道源仓 `clawdao/clawdao` 在 GitHub 上是 **private**（这是为什么要做独立 release 仓的根因）
+- [ ] ⚠️ **源仓可见性现状（2026-12-31 起）**：`clawdao/clawdao` 已**开源为 public**。本指南早期版本按 **private** 仓撰写——「独立 release 仓」的历史根因（私有仓 release 资产未鉴权 404）已不再成立，但 **GH Pages mirror 仍必须保留**（根因只剩 Content-Type 一个，见 §1）。本文涉及可见性的表述均已更新；差异全貌见 **§10**。
 - [ ] 你的 SSH key 配在 GitHub（之前 push 用的同一把 key）
 
 ---
@@ -27,9 +27,16 @@
 
 ### 为什么独立建一个公共仓？
 
-源仓 `clawdao/clawdao` 是 **private**。GitHub 私有仓的 release 资产对**未鉴权**请求返回 404。Tauri 2 客户端启动时拉 manifest 是**未鉴权 GET**——所以私有仓的 release 不能作为 fallback mirror。
+> **2026-12-31 更新**：源仓 `clawdao/clawdao` 已开源为 **public**。历史根因（a）——私有仓 release 资产对未鉴权 GET 返回 404——**已随开源消失**；但独立 mirror 仓仍然**必须保留**，根因只剩（b）：
+>
+> （a）~~私有仓的 release 资产对未鉴权请求返回 404~~（开源后已解除）
+> （b）GH Release 资产对所有非已知文件后缀统一给 `Content-Type: application/octet-stream`，**包括 `.json`**，Tauri 客户端强拒——这与可见性无关，public 仓照样存在 ⇒ **GH Pages mirror 不可省**。
+>
+> 另：mirror 仓同时承担多镜像冗余职责（见 §9 的 ADR-038），不做迁移。
 
-**解决方案**：建一个**独立的公共仓** `clawdao/clawdao-releases`，专门用来发布 release 资产，源码**完全不**进这个仓（避免误把 ClawDao 源码公开）。
+源仓 `clawdao/clawdao` 现为 **public**。Tauri 2 客户端启动时拉 manifest 是**未鉴权 GET**——所以无论源仓可见性如何，fallback mirror 都必须是**未鉴权可达**的端点。
+
+**方案**：用**独立的公共仓** `clawdao/clawdao-releases` 发布 release 资产（GH Pages 托管），源码**完全不**进这个仓。
 
 ### 操作
 
@@ -78,10 +85,13 @@ Served via GitHub Pages at https://clawdao.github.io/clawdao-releases/.
 
 ## Why a separate repo?
 
-The source `clawdao` repo is private. GitHub Release assets for private
-repos return 404 to unauthenticated clients, and Tauri 2 clients are
-unauthenticated GETs — so a public release-only repo is required for
-the fallback mirror to be reachable.
+Tauri 2 updater clients fetch manifests via unauthenticated GETs, and
+GitHub Release assets serve `.json` as `application/octet-stream`
+(regardless of repo visibility), which the Rust client rejects.
+This repo is served via GitHub Pages, which returns the correct
+`application/json` Content-Type — hence the standalone release-only
+mirror. (It also doubles as an independent fallback mirror; the source
+`clawdao` repo is public since 2026-12-31.)
 
 ## Auth model
 
@@ -234,7 +244,7 @@ gh api \
 
 ---
 
-## 5. 配 `clawdao` 私有仓的 secrets
+## 5. 配 `clawdao` 源仓的 secrets（现为 public 仓，配置方式不变）
 
 ### 5.1 配 CLAWDAO_GH_RELEASES_TOKEN（必需）
 
@@ -536,6 +546,49 @@ GH App 的 PEM **不会过期**（除非你主动 rotate）。但如果：
 - [`2-build-and-release.md`](./2-build-and-release.md) — 整体发布流程（s3 + GH Pages mirror 布局图）
 - [`4-release-process.md`](./4-release-process.md) — **日常**发版怎么跑（push tag → CI 全自动）
 - [`../adr/038-multi-mirror-gh-pages-mirror.md`](../../adr/038-multi-mirror-gh-pages-mirror.md) — 决策记录（为什么是 GH Pages 不是 GH Releases）
+
+---
+
+## 10. 源仓转公开（public）后的差异说明（2026-12-31）
+
+源仓 `clawdao/clawdao` 已开源为 public。**§1-§8 的全部操作（mirror 仓 / GH App / Pages / secrets 配置）在 public 仓下一步不改、照做即可**；真正的差异只有以下几条：
+
+### 10.1 不变的：Secrets 机制
+
+GitHub Secrets 在 public 仓的注入与打码行为和 private 完全一致——只在 Actions 运行时注入、日志自动替换为 `***`、API 永远读不到。§5/§6 的 11 个 secret + 1 个 variable 配置方式**一字不变**。
+
+### 10.2 要警惕的：Variables 变成公开信息
+
+`vars.*`（Repository Variables）在 public 仓**任何人可读**（直接看 API 就行）。规则：
+
+- ❌ **任何敏感值都不许进 Variables**（本仓目前没有——7 个 var 全是镜像域名 / 公开 App ID，本来就是公开信息，自洽）
+- ✅ `CLAWDAO_RELEASES_APP_ID` 用 Variable 是**正确**的（GH App 的 App ID 公开可查，不是凭据）
+- 真凭据（PEM、AK/SK、密码、证书）只走 Secrets
+
+### 10.3 要知晓的：日志与产物公开
+
+| 项 | public 下的暴露面 | 评估 |
+|---|---|---|
+| **Actions 运行日志** | 人人可看。secrets 自动打码，但**非 secrets 来源**打进日志的内容全公开 | 发布日志只有版本号 / 镜像地址，属预期公开；**不要**在脚本里 echo 凭据类内容 |
+| **upload-artifact 产物** | `release-mac-<ver>` 等中间产物任何人可免登录下载 | 与公开发布的安装包同源同内容，**无新增暴露** |
+| **workflow 文件本身** | `release.yml` 等全部公开可见 | env 里的只是默认值 / secret 名引用，无凭据；本来就设计为公开 |
+
+### 10.4 已核实安全的：fork PR 面
+
+公开仓意味着任何人可提 PR。已核实本仓三/四个 workflow **全部安全**：
+
+- 触发器只有 `push` / `pull_request` / `workflow_dispatch`——**无 `pull_request_target`**（后者会用 base 仓 secrets 跑不可信代码，是公开仓头号坑）
+- 全部声明 `permissions: contents: read`（最小权限）
+
+**建议保持**的设置（Settings → Actions → General）：
+- **Fork pull request workflows** → `Require approval for all outside collaborators`（首次贡献者的 PR 需手动批准才跑 CI，防陌生人刷 runner / 刷日志）
+- fork PR 默认拿不到 secrets、GITHUB_TOKEN 只读——这是 GitHub 默认行为，别改成放行
+
+### 10.5 顺带的好处与提醒
+
+- **Actions 免费额度无限**：public 仓不占 org 的 2000 分钟/月配额，macOS 240 分钟超时上限不再心疼
+- **tag 推送权限不变**：只有 collaborator 能 push tag，发布 tag 仍按版本号铁律由维护者手动打（`git tag v1.0.41 && git push github v1.0.41`）
+- **`clawdao-releases` mirror 仓不需要任何改动**：它本来就该是 public（§1 的根因 b 与可见性无关），继续承担 Content-Type + 多镜像冗余职责
 
 ---
 
