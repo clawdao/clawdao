@@ -36,7 +36,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { config as dotenvConfig } from "dotenv";
+
+// dotenv is OPTIONAL: this script also runs in CI preflight jobs that
+// checkout the repo without installing node_modules. In CI every value
+// arrives via env vars (GitHub secrets), and .env files are a local-dev
+// convenience — so a missing dotenv just skips the .env-file pass.
+let dotenvConfig = null;
+try {
+  dotenvConfig = (await import("dotenv")).config;
+} catch {
+  console.warn(
+    "[load-build-env] dotenv not installed — skipping .env file loading (env vars still honored)"
+  );
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Repo root is four levels up from apps/desktop/scripts/ci/.
@@ -70,6 +82,7 @@ let loadedCount = 0;
 for (const name of candidates) {
   const full = path.join(repoRoot, name);
   if (!fs.existsSync(full)) continue;
+  if (!dotenvConfig) continue; // dotenv unavailable — see import note above
   // `override: true` lets higher-priority files replace lower-priority
   // values from earlier .env files. Shell vars are protected by the
   // snapshot restore below, not by `override: false` (which would
