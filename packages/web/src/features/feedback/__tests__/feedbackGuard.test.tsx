@@ -448,7 +448,7 @@ describe('⭐ G14 —— 发现页分段顺序（plan 202 对齐 demo：创意 �
     expect(segments.querySelectorAll('[data-testid="discover-segment-separator"]')).toHaveLength(0);
   });
 
-  it('切段仍然能切到反馈 / 创意工作台 / 应用卡片', () => {
+  it('切段仍然能切到反馈 / 创意工作台 / 内嵌应用市场', () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-segment-feedback'));
     expect(screen.getByTestId('feedback-segment')).toBeTruthy();

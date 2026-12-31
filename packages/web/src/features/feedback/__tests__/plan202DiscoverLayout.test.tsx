@@ -6,8 +6,8 @@
  * | G-202-1 | 页签顺序 = 创意 / 反馈 / 应用，带计数；默认段为创意 |
  * | G-202-2 | 创意为左右双栏：首条默认在右详情，点另一行切换 |
  * | G-202-3 | 反馈双栏、默认无左栏；执行细节抽屉可打开且租约/回报能力仍在；卡片保留认领/托管/处理 |
- * | G-202-4 | 发现 › 应用渲染公开市场 `/api/v1/marketplace/asset` 卡片（类型/名称/描述/已上架/查看）；空态可读（plan 203） |
- * | G-202-5 | 源码守卫：DiscoverTab 不再渲染内嵌市场 iframe；市场入口仍在预设库；公开市场取数走 accountFetch（plan 203） |
+ * | G-202-4 | 发现 › 应用内嵌官网市场 `/marketplace`（客户端内查看详情/安装，不外跳），保留「已上架 n」状态条与计数 |
+ * | G-202-5 | 源码守卫：应用段使用 DdnHubMarketplaceView，无外链详情；市场入口仍在预设库；计数取数走 accountFetch |
  *
  * @module features/feedback/__tests__/plan202DiscoverLayout
  */
@@ -37,6 +37,11 @@ vi.mock('@/components/onboarding/GuideHelpButton', () => ({
 }));
 vi.mock('@/components/FileManager', () => ({
   default: () => <div data-testid="file-manager" />,
+}));
+vi.mock('@/apps/marketplace/ddn-hub-marketplace', () => ({
+  DdnHubMarketplaceView: ({ path }: { path?: string }) => (
+    <div data-testid="market-view" data-path={path} />
+  ),
 }));
 
 import { DiscoverTab } from '@/apps/project/components/DiscoverTab';
@@ -334,30 +339,21 @@ describe('G-202-3 —— 反馈双栏：无左栏；执行细节抽屉能力仍�
 // G-202-4 · 应用卡片段
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('G-202-4 —— 发现 › 应用：公开市场已发布内容卡片 + 空态', () => {
-  it('⭐⭐ 展示应用/技能/MCP/员工卡片：类型徽章/描述/标识/作者/已上架/查看链接；非 active 不展示', async () => {
+describe('G-202-4 —— 发现 › 应用：内嵌官网市场（客户端内查看详情/安装）+「已上架 n」状态', () => {
+  it('⭐⭐ 内嵌 /marketplace，保留已上架计数；无跳出官网的详情外链', async () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
-    await waitFor(() => expect(screen.getByTestId('discover-app-card-demo-app')).toBeTruthy());
-    const appCard = screen.getByTestId('discover-app-card-demo-app');
-    expect(appCard.textContent).toContain('演示应用');
-    expect(appCard.textContent).toContain('一条演示用的已发布应用');
-    expect(appCard.textContent).toContain('demo-app');
-    expect(appCard.textContent).toContain('ClawDao Lab');
-    expect(screen.getByTestId('discover-app-type-demo-app').textContent).toBe('应用');
-    expect(screen.getByTestId('discover-app-status-demo-app').textContent).toBe('已上架');
-    const link = screen.getByTestId('discover-app-open-demo-app') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toContain('/marketplace/detail/asset-app-1');
-    expect(link.getAttribute('target')).toBe('_blank');
-
-    // 员工 / 技能 / MCP 同样出现在「应用」页签（不只是应用实例）
-    expect(screen.getByTestId('discover-app-type-demo-skill').textContent).toBe('技能');
-    expect(screen.getByTestId('discover-app-type-demo-mcp').textContent).toBe('MCP');
-    expect(screen.getByTestId('discover-app-type-demo-employee').textContent).toBe('员工');
-    expect(screen.queryByTestId('discover-app-card-pending-app')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('market-view')).toBeTruthy());
+    expect(screen.getByTestId('market-view').getAttribute('data-path')).toBe('/marketplace');
+    await waitFor(() =>
+      expect(screen.getByTestId('discover-apps-published-status').textContent).toContain('已上架 4'),
+    );
+    expect(screen.getByTestId('discover-apps').textContent).toContain('在客户端内查看详情、点击安装');
+    expect(document.querySelectorAll('a[target="_blank"]')).toHaveLength(0);
+    expect(document.querySelectorAll('a[href*="/marketplace/detail/"]')).toHaveLength(0);
   });
 
-  it('⭐ 缺名称/标识的行被丢弃；无 active 内容时显示空态（引导主动发布，不写自动上线）', async () => {
+  it('⭐ 计数只含 active 已发布内容；缺名称/标识与待审行均不计入', async () => {
     mockAll({
       assets: [
         { uuid: 'bad-1', type: 'app', status: 'active' },
@@ -366,20 +362,20 @@ describe('G-202-4 —— 发现 › 应用：公开市场已发布内容卡片 +
     });
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
-    await waitFor(() => expect(screen.getByTestId('discover-apps-empty')).toBeTruthy());
-    const empty = screen.getByTestId('discover-apps-empty');
-    expect(empty.textContent).toContain('还没有已发布的内容');
-    expect(empty.textContent).toContain('员工、技能、MCP 或应用');
-    expect(empty.textContent).not.toContain('自动上线');
+    await waitFor(() => expect(screen.getByTestId('market-view')).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByTestId('discover-segment-count-apps').textContent).toBe('0'),
+    );
+    expect(screen.getByTestId('discover-apps-published-status').textContent).toContain('已上架 0');
   });
 
-  it('⭐ 接口业务错误显示人话失败态（不静默当空列表）', async () => {
+  it('⭐ 计数接口失败时仍可正常浏览内嵌市场（不显示假数字、不报错页）', async () => {
     mockAll({ assetError: '市场服务正在维护' });
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
-    await waitFor(() => expect(screen.getByTestId('discover-apps-error')).toBeTruthy());
-    expect(screen.getByTestId('discover-apps-error').textContent).toContain('市场服务正在维护');
-    expect(screen.queryByTestId('discover-apps-empty')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('market-view')).toBeTruthy());
+    expect(screen.queryByTestId('discover-apps-published-status')).toBeNull();
+    expect(screen.queryByTestId('discover-apps-error')).toBeNull();
   });
 });
 
@@ -387,14 +383,20 @@ describe('G-202-4 —— 发现 › 应用：公开市场已发布内容卡片 +
 // G-202-5 · 源码守卫
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('G-202-5 —— 发现页不再内嵌市场 iframe；市场入口仍在预设库；应用取数走 accountFetch', () => {
-  it('⭐⭐ DiscoverTab 不渲染市场 iframe，已发布内容走 fetchPublicMarketplaceAssets', () => {
+describe('G-202-5 —— 应用段内嵌市场、无外链详情；市场入口仍在预设库；计数取数走 accountFetch', () => {
+  it('⭐⭐ DiscoverTab 保留胶囊页签并只取已上架计数，应用段交给 DiscoverAppsSegment', () => {
     const src = sourceOf(join(WEB_SRC, 'apps', 'project', 'components', 'DiscoverTab.tsx'));
-    expect(src).not.toContain('DdnHubMarketplaceView');
-    expect(src).not.toContain('path="/marketplace"');
     expect(src).toContain('fetchPublicMarketplaceAssets');
     expect(src).not.toContain('fetchPublicApps');
     expect(src).toContain('DiscoverAppsSegment');
+  });
+
+  it('⭐⭐ DiscoverAppsSegment 内嵌 DdnHubMarketplaceView /marketplace，不跳外部官网', () => {
+    const src = sourceOf(join(WEB_SRC, 'apps', 'project', 'components', 'DiscoverAppsSegment.tsx'));
+    expect(src).toContain('DdnHubMarketplaceView');
+    expect(src).toContain('path="/marketplace"');
+    expect(src).not.toContain('target="_blank"');
+    expect(src).not.toContain('/marketplace/detail/');
   });
 
   it('⭐⭐ 内嵌市场入口仍保留在预设库（不误删）', () => {

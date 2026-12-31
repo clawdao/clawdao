@@ -2,6 +2,8 @@
  * apps/project/services/publicMarketplaceApi.ts —— 发现 ›「应用」页签（已发布内容）
  *
  * 数据源：`GET /api/v1/marketplace/asset`（ddn-hub 公开市场，只返回 `status='active'`）。
+ * 用途：为发现 ›「应用」页签提供「已上架 n」计数与状态条；市场浏览 / 详情 / 安装
+ *      由客户端内嵌的 `DdnHubMarketplaceView` 承担，不把链接跳出到官网。
  * 这里展示的是**用户主动提交、审核通过后上架到平台市场**的内容：
  * 应用 / 技能 / MCP / 员工 / 提示词 / 组织模板，不限于「应用实例」。
  *

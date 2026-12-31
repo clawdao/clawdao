@@ -5,7 +5,8 @@
  *   页头：发现 + 一句说明；右侧 ClawDao 连接 chip（已连接 · 设备名）
  *   页签：胶囊页签 `创意 n ｜ 反馈 n ｜ 应用 n`（顺序 = 闭环：创意 → 反馈 → 应用）
  *   创意 / 反馈：左列表 + 右常驻详情双栏（由各自 Segment 渲染）
- *   应用：已发布内容卡片网格（`GET /api/v1/marketplace/asset`，含应用/技能/MCP/员工等）
+ *   应用：客户端内嵌官网市场（`/marketplace`），查看详情与点击安装都在客户端内完成；
+ *         胶囊页签与本段顶部保留「已上架 n」状态（取公开市场已发布内容数）
  *
  * ⚠️ 历史说明（plan 099 / 117）：`反馈 / 创意` 不是顶级导航，而是「发现」页内分段（G7）。
  * ⚠️ 右侧栏（文件 / 内容）仍保留：**默认收起**（plan 123 用户批注③），由右上开关打开；
@@ -27,10 +28,9 @@ import {
 } from '../../../features/feedback/components/DiscoverConnectionChip';
 import type { IdeaDetailAction } from '../../../features/feedback/components/SelectionPanel';
 import type { DiscoverSelection, FeedbackIdea, FeedbackIssue } from '../../../features/feedback/types';
-import { toUserFacingError } from '../../../services/gatewayError';
 import { DiscoverAppsSegment } from './DiscoverAppsSegment';
 import { DiscoverSidePanel } from './DiscoverSidePanel';
-import { fetchPublicMarketplaceAssets, type PublicMarketAsset } from '../services/publicMarketplaceApi';
+import { fetchPublicMarketplaceAssets } from '../services/publicMarketplaceApi';
 
 type DiscoverSegment = 'ideas' | 'feedback' | 'apps';
 
@@ -61,7 +61,7 @@ const SEGMENTS: Array<{ key: DiscoverSegment; label: string }> = [
 const SEGMENT_NOTES: Record<DiscoverSegment, string> = {
   ideas: '大家提出的想法，投票达标或通过审核后，会在这里变成项目。',
   feedback: '使用中遇到的问题和建议，可以认领处理，也可以交给 ClawDao 执行。',
-  apps: '已发布的员工、技能、MCP 与应用会出现在这里；打开可查看详情。',
+  apps: '已发布的员工、技能、MCP 与应用会出现在这里；可在客户端内查看详情并安装。',
 };
 
 export const DiscoverTab: React.FC<DiscoverTabProps> = ({ onInstall: _onInstall }) => {
@@ -80,30 +80,27 @@ export const DiscoverTab: React.FC<DiscoverTabProps> = ({ onInstall: _onInstall 
     feedback: null,
     apps: null,
   });
-  const [publicAssets, setPublicAssets] = useState<PublicMarketAsset[]>([]);
-  const [assetsLoading, setAssetsLoading] = useState(true);
-  const [assetsError, setAssetsError] = useState<string | null>(null);
+  const [publishedCount, setPublishedCount] = useState<number | null>(null);
   const { status: deviceStatus, connection } = useDiscoverConnection();
 
-  /** 应用段取数（公开市场已发布内容）：计数用于页签，列表给卡片网格。 */
-  const loadAssets = useCallback(async () => {
-    setAssetsLoading(true);
-    setAssetsError(null);
+  /**
+   * 只取已发布（active）内容数用于「应用 n」页签与「已上架 n」状态条；
+   * 浏览 / 详情 / 安装由内嵌的官网市场承担。
+   */
+  const loadPublishedCount = useCallback(async () => {
     try {
       const list = await fetchPublicMarketplaceAssets();
-      setPublicAssets(list);
+      setPublishedCount(list.length);
       setCounts(cur => ({ ...cur, apps: list.length }));
-    } catch (err) {
-      setAssetsError(toUserFacingError(err));
+    } catch {
+      setPublishedCount(null);
       setCounts(cur => ({ ...cur, apps: null }));
-    } finally {
-      setAssetsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadAssets();
-  }, [loadAssets]);
+    void loadPublishedCount();
+  }, [loadPublishedCount]);
 
   /**
    * ⭐ plan 199 —— 创意详情「行动区」的真实动作由创意列表执行（单一机制）：
@@ -227,7 +224,7 @@ export const DiscoverTab: React.FC<DiscoverTabProps> = ({ onInstall: _onInstall 
                     setSegment(item.key);
                     // ⭐ 换段 ⇒ 右栏的「内容」作废（上一段的东西不该留在这一段的右栏里）。
                     setSelection(null);
-                    if (item.key === 'apps') void loadAssets();
+                    if (item.key === 'apps') void loadPublishedCount();
                   }}
                   className={`h-7 px-3.5 rounded-md text-[12.5px] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                     active
@@ -252,15 +249,11 @@ export const DiscoverTab: React.FC<DiscoverTabProps> = ({ onInstall: _onInstall 
       <div className="flex-1 min-h-0 flex">
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
           {segment === 'apps' ? (
-            /* 应用段：已发布内容卡片（公开市场资产；内嵌市场入口在员工 › 预设库） */
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              <DiscoverAppsSegment
-                assets={publicAssets}
-                loading={assetsLoading}
-                error={assetsError}
-                onRefresh={() => void loadAssets()}
-              />
-            </div>
+            /* 应用段：客户端内嵌官网市场（查看详情 / 点击安装均在客户端内完成） */
+            <DiscoverAppsSegment
+              publishedCount={publishedCount}
+              onRefresh={() => void loadPublishedCount()}
+            />
           ) : segment === 'feedback' ? (
             <div className="flex-1 min-h-0 overflow-hidden">
               <FeedbackSegment

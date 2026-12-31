@@ -3,7 +3,7 @@
  *
  * | 守卫 | 断言 |
  * |---|---|
- * | G-199-1 | 发现页三段 = 创意 / 反馈 / 应用（plan 202 对齐 demo），默认创意，应用段为已上架应用卡片 |
+ * | G-199-1 | 发现页三段 = 创意 / 反馈 / 应用（plan 202 对齐 demo），默认创意，应用段内嵌官网市场 |
  * | G-199-2 | 创意 / 反馈详情按统一四段顺序渲染（进度 → 详情 → 时间线 → 行动），时间线条数与数据一致 |
  * | G-199-3 | `packages/web/src` 非测试源码（剥注释）不含「交给本机」 |
  * | G-199-4 | 反馈左栏默认不再铺开四块运维面板；执行细节展开后能力仍在；主区认领/交给 ClawDao/处理仍在 |
@@ -180,7 +180,7 @@ beforeEach(() => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('G-199-1 —— 发现页三段与默认段（plan 202 对齐 demo 版式）', () => {
-  it('⭐⭐ 分段顺序 创意 → 反馈 → 应用；默认创意；应用段为已发布内容卡片（不再内嵌市场 iframe）', async () => {
+  it('⭐⭐ 分段顺序 创意 → 反馈 → 应用；默认创意；应用段内嵌官网市场（客户端内查看详情/安装）', async () => {
     renderWithStore(<DiscoverTab onInstall={() => {}} />);
     const segments = screen.getByTestId('discover-segments');
     const keys = Array.from(segments.querySelectorAll('button')).map(b => b.getAttribute('data-segment'));
@@ -194,12 +194,15 @@ describe('G-199-1 —— 发现页三段与默认段（plan 202 对齐 demo 版�
 
     fireEvent.click(screen.getByTestId('discover-segment-apps'));
     expect(screen.getByTestId('discover-apps')).toBeTruthy();
+    expect(screen.getByTestId('market-view')).toBeTruthy();
 
-    // 源码守卫：发现页不再内嵌市场 iframe；应用卡片走公开市场资产接口（含员工/技能/MCP/应用；内嵌市场入口仍在预设库）
+    // 源码守卫：应用段内嵌官网市场，已上架计数走公开市场资产接口（内嵌市场入口仍在预设库）
     const src = sourceOf(join(WEB_SRC, 'apps', 'project', 'components', 'DiscoverTab.tsx'));
-    expect(src).not.toContain('DdnHubMarketplaceView');
-    expect(src).not.toContain('path="/marketplace"');
     expect(src).toContain('fetchPublicMarketplaceAssets');
+    expect(src).toContain('DiscoverAppsSegment');
+    const appsSrc = sourceOf(join(WEB_SRC, 'apps', 'project', 'components', 'DiscoverAppsSegment.tsx'));
+    expect(appsSrc).toContain('DdnHubMarketplaceView');
+    expect(appsSrc).toContain('path="/marketplace"');
   });
 });
 
