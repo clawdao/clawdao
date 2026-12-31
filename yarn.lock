@@ -8897,6 +8897,11 @@ typebox@1.3.27:
   resolved "https://registry.npmmirror.com/typebox/-/typebox-1.3.27.tgz#d1c4c2825993576ddb877f63ceb32baeadcd1e9f"
   integrity sha512-zu+jc1pcy4UiNThxikUr36f0Rybk9PEeCg/NE6adeWr/SKsdNO4EzZHYRDlv2YCVAfj3Odq3dESSo/jNyoBXzA==
 
+typebox@^1.3.27:
+  version "1.4.13"
+  resolved "https://registry.npmmirror.com/typebox/-/typebox-1.4.13.tgz#6a4b4b7b372ad013c35fe591d40b810350db74bf"
+  integrity sha512-8yHx/kHpgzmk1hBFHGkx6ok2Ncsr2Y34Hm1jCxgVVw1ZsQvWT9x5bbRQN4u/YzD5qFTF9Bi64UlEEeaAljXsRQ==
+
 typed-array-buffer@^1.0.3:
   version "1.0.3"
   resolved "https://registry.npmmirror.com/typed-array-buffer/-/typed-array-buffer-1.0.3.tgz"

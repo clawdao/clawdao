@@ -225,15 +225,33 @@ jobs:
   # `command -v` (not `which`) to do a robust lookup, and on miss
   # prints a per-platform install command so the user can fix it
   # without reading docs. Total runtime: <2s per platform.
+  #
+  # ⚠️ 2026-12-31（v1.0.41 首次 GitHub CI 发布实测）：GH runner 镜像不再
+  #   预装 minisign / zig，三平台预检全挂。build job 本来就自装这些工具
+  #   （mac: brew install minisign zig / win: choco install minisign /
+  #   linux: jammy .deb），所以预检工具清单收窄为 build job **不会**装的
+  #   共享工具链（cargo / git / pkg-config）。minisign 是否在 PATH 里由
+  #   verify-updater-key.mjs 的 resolveMinisignPath 兜底 + 各 build job
+  #   的安装步骤保证。
   verify-build-env-mac:
     name: Pre-flight build tools (macOS)
     runs-on: macos-latest
-    timeout-minutes: 1
+    timeout-minutes: 5
     steps:
+      # ⚠️ verify:signing 需要仓库文件（package.json + scripts/lib/），
+      #   没有 checkout 这一步必挂（2026-12-31 v1.0.41 首次 CI 发布实测）。
+      - uses: actions/checkout@v4
+      - name: Activate Yarn 1.22.22
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
       - name: Check macOS build tools
         run: |
           MISSING=""
-          for tool in minisign cargo zig git; do
+          # ⚠️ 2026-12-31：GH runner 镜像不再预装 minisign / zig。
+          #   build-mac job 自己会 `brew install minisign zig`（见下方 build job），
+          #   所以预检只查 build job 不会装的共享工具链。
+          for tool in cargo git; do
             if ! command -v "$tool" >/dev/null 2>&1; then
               MISSING="$MISSING $tool"
             fi
@@ -244,7 +262,7 @@ jobs:
             echo "Or in the local dev box: brew install$MISSING (after \`brew update\`)"
             exit 1
           fi
-          echo "✓ macOS build tools present (minisign, cargo, zig, git)"
+          echo "✓ macOS build tools present (cargo, git) — minisign/zig 由 build job 自装"
 
       # ⚠️ 这个脚本此前**零调用方** —— 定义在 apps/desktop/package.json 的
       #   `verify:signing` 里，但 test.yml / release.yml 都没调过它。
@@ -285,7 +303,9 @@ jobs:
         shell: bash
         run: |
           MISSING=""
-          for tool in minisign cargo git; do
+          # ⚠️ 2026-12-31：runner 镜像不再预装 minisign；build-win job 自己
+          #   会 `choco install -y minisign`，预检只查共享工具链。
+          for tool in cargo git; do
             if ! command -v "$tool" >/dev/null 2>&1; then
               MISSING="$MISSING $tool"
             fi
@@ -295,7 +315,7 @@ jobs:
             echo "Fix on the runner: choco install -y$MISSING"
             exit 1
           fi
-          echo "✓ Windows build tools present (minisign, cargo, git)"
+          echo "✓ Windows build tools present (cargo, git) — minisign 由 build job 自装"
 
   verify-build-env-linux:
     name: Pre-flight build tools (Linux)
@@ -305,7 +325,9 @@ jobs:
       - name: Check Linux build tools
         run: |
           MISSING=""
-          for tool in minisign cargo pkg-config git; do
+          # ⚠️ 2026-12-31：runner 镜像不再预装 minisign；build-linux job 自己
+          #   会从 jammy pool 装 .deb（见 build job），预检只查共享工具链。
+          for tool in cargo pkg-config git; do
             if ! command -v "$tool" >/dev/null 2>&1; then
               MISSING="$MISSING $tool"
             fi
@@ -315,7 +337,7 @@ jobs:
             echo "Fix on the runner: sudo apt-get install -y$MISSING"
             exit 1
           fi
-          echo "✓ Linux build tools present (minisign, cargo, pkg-config, git)"
+          echo "✓ Linux build tools present (cargo, pkg-config, git) — minisign 由 build job 自装"
 
   # ── macOS: arm64 + x64 + universal, signed + notarized ──
   # Each arch goes through notarize-macos.sh; with 3 archs worst-case
