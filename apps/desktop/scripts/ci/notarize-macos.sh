@@ -777,6 +777,23 @@ rebuild_updater_tarball() {
 
 # ── Step 5: Configure notarytool credentials ────────────────────
 #
+# Two auth modes, API key preferred:
+#
+#   A) App Store Connect API key (recommended for CI):
+#      APPLE_API_KEY_P8     — .p8 key content (NOT a path; the script
+#                             writes it to a temp file — GitHub secrets
+#                             can't reference files)
+#      APPLE_API_KEY_ID     — the key's 10-char ID
+#      APPLE_API_KEY_ISSUER — the Issuer ID (UUID) from ASC
+#      Why: notarytool's apple-id/app-specific-password auth goes through
+#      appleid.apple.com, which rejects GitHub Actions datacenter IPs
+#      (4 consecutive v1.0.41 CI rounds got 401 "Invalid credentials"
+#      with credentials that validate fine locally). The API key path is
+#      JWT-based and has no such IP filtering.
+#
+#   B) Apple ID + app-specific password (local / interactive):
+#      APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID — as before
+#
 # Force the credentials into the same temp keychain that holds the .p12
 # cert (Step 2). Without --keychain, `notarytool store-credentials`
 # writes to whichever keychain is "default" on this host — usually
@@ -789,13 +806,27 @@ rebuild_updater_tarball() {
 # to the temp keychain makes the flow self-contained — no dependency on
 # the host's login keychain state, and the temp keychain is already in
 # the search list (Step 2 adds it).
-log "Storing notarytool credentials as keychain profile ${NOTARY_PROFILE} in temp keychain"
-xcrun notarytool store-credentials "${NOTARY_PROFILE}" \
-  --apple-id "${APPLE_ID}" \
-  --password "${APPLE_APP_SPECIFIC_PASSWORD}" \
-  --team-id "${APPLE_TEAM_ID}" \
-  --keychain "${TEMP_DIR}/${TEMP_KEYCHAIN}" \
-  || fail 4 "Failed to store notarytool credentials"
+if [[ -n "${APPLE_API_KEY_P8:-}" && -n "${APPLE_API_KEY_ID:-}" && -n "${APPLE_API_KEY_ISSUER:-}" ]]; then
+  log "Using App Store Connect API key auth (key-id ${APPLE_API_KEY_ID})"
+  P8_FILE="${TEMP_DIR}/notary-api-key.p8"
+  # printf '%s' to avoid appending a stray newline; .p8 content is multi-line.
+  printf '%s' "${APPLE_API_KEY_P8}" > "${P8_FILE}"
+  xcrun notarytool store-credentials "${NOTARY_PROFILE}" \
+    --key "${P8_FILE}" \
+    --key-id "${APPLE_API_KEY_ID}" \
+    --issuer "${APPLE_API_KEY_ISSUER}" \
+    --keychain "${TEMP_DIR}/${TEMP_KEYCHAIN}" \
+    || fail 4 "Failed to store notarytool credentials (API key mode)"
+  rm -f "${P8_FILE}"
+else
+  log "Using Apple ID + app-specific password auth (fallback; API key env not set)"
+  xcrun notarytool store-credentials "${NOTARY_PROFILE}" \
+    --apple-id "${APPLE_ID}" \
+    --password "${APPLE_APP_SPECIFIC_PASSWORD}" \
+    --team-id "${APPLE_TEAM_ID}" \
+    --keychain "${TEMP_DIR}/${TEMP_KEYCHAIN}" \
+    || fail 4 "Failed to store notarytool credentials"
+fi
 
 # ── Step 6: Submit, wait, staple ────────────────────────────────
 

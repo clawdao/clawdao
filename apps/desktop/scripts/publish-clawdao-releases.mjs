@@ -706,19 +706,45 @@ async function exchangeGitHubAppPemForInstallationToken(pem, repo) {
     }
     const installations = await instResp.json();
     // Find the installation whose accessible repos include `repo`.
+    // ⚠️ GET /installation/repositories ONLY accepts an INSTALLATION
+    // access token — an app-level JWT gets 401 "Bad credentials" on
+    // that endpoint (v1.0.41 round 6: single-installation app was
+    // reported as "No installation found that has access to ...").
+    // So for each candidate installation we first mint a short-lived
+    // installation token (JWT is valid for THAT call), then list its
+    // repos with the installation token.
     const withRepos = await Promise.all(
       installations.map(async (i) => {
-        const reposResp = await fetch(i.repositories_url, {
-          headers: {
-            Accept: "application/vnd.github+json",
-            Authorization: `Bearer ${jwt}`,
-            "X-GitHub-Api-Version": "2022-11-28",
-          },
-        });
-        if (!reposResp.ok) return { inst: i, has: false };
-        const reposData = await reposResp.json();
-        const has = (reposData.repositories || []).some((r) => r.full_name === repo);
-        return { inst: i, has };
+        try {
+          const mintResp = await fetch(
+            `https://api.github.com/app/installations/${i.id}/access_tokens`,
+            {
+              method: "POST",
+              headers: {
+                Accept: "application/vnd.github+json",
+                Authorization: `Bearer ${jwt}`,
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "clawdao-publish",
+              },
+            },
+          );
+          if (!mintResp.ok) return { inst: i, has: false };
+          const mintData = await mintResp.json();
+          const reposResp = await fetch(`${i.repositories_url}?per_page=100`, {
+            headers: {
+              Accept: "application/vnd.github+json",
+              Authorization: `Bearer ${mintData.token}`,
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "clawdao-publish",
+            },
+          });
+          if (!reposResp.ok) return { inst: i, has: false };
+          const reposData = await reposResp.json();
+          const has = (reposData.repositories || []).some((r) => r.full_name === repo);
+          return { inst: i, has };
+        } catch {
+          return { inst: i, has: false };
+        }
       }),
     );
     const matched = withRepos.find((x) => x.has);
